@@ -1303,7 +1303,7 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
         if (s.ReloadLeft <= 0)
         {
             float skill = RangedFormulas.SkillBlend(CombatPatches.Stat(cold, Meitou.Data.Gameplay.Bodies.StatsEnumerated.Crossbows),
-                CombatPatches.Stat(cold, Meitou.Data.Gameplay.Bodies.StatsEnumerated.Dexterity), fighter.DexterityMult);
+                CombatPatches.Stat(cold, Meitou.Data.Gameplay.Bodies.StatsEnumerated.Dexterity));   // Meitou 0.24: no weapon dexterity factor
             s.ReloadTime = RangedFormulas.ReloadTime(skill, x.Stats.ReloadMin, x.Stats.ReloadMax);
             s.ReloadLeft = s.ReloadTime;
             Detail($"reloading out of a fight ({s.ReloadTime:0.0} s)");

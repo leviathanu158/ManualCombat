@@ -58,8 +58,8 @@ public static class CombatPatches
     static MethodInfo s_fits = null!;
     /// <summary>The private CombatSystem.IncomingBlow record struct's Attacker, Seq, Blow and Lands.</summary>
     static PropertyInfo s_blowAttacker = null!, s_blowSeq = null!, s_blowBlow = null!, s_blowLands = null!;
-    /// <summary>Kenshi's block chance, as CombatSystem.ChooseDefence works it out: Trained, IndoorsMod, Guarding and the combat constants.</summary>
-    static MethodInfo s_trained = null!, s_indoorsMod = null!, s_guarding = null!;
+    /// <summary>Kenshi's block chance, as CombatSystem.ChooseDefence works it out: DodgeRating, IndoorsMod, Guarding and the combat constants.</summary>
+    static MethodInfo s_dodgeRating = null!, s_indoorsMod = null!, s_guarding = null!;
     static FieldInfo s_combatConstants = null!;
     /// <summary>Where the IncomingBlow argument sits in ChooseDefence and StartDefence.</summary>
     static int s_chooseDefenceSwing, s_startDefenceSwing;
@@ -133,8 +133,7 @@ public static class CombatPatches
         s_stagger = Need(AccessTools.Method(cs, "Stagger"), "CombatSystem.Stagger", missing);
         s_chooseAttack = Need(AccessTools.Method(typeof(TechniqueChooser), "ChooseAttack"), "TechniqueChooser.ChooseAttack", missing);
         s_fits = Need(AccessTools.Method(typeof(TechniqueChooser), "Fits", [typeof(CombatTechnique), typeof(int)]), "TechniqueChooser.Fits", missing);
-        s_trained = Need(AccessTools.Method(cs, "Trained", [typeof(CharacterCold), typeof(Meitou.Data.Gameplay.Bodies.StatsEnumerated)]),
-            "CombatSystem.Trained", missing);
+        s_dodgeRating = Need(AccessTools.Method(cs, "DodgeRating", [typeof(CharacterCold), typeof(bool)]), "CombatSystem.DodgeRating", missing);
         s_indoorsMod = Need(AccessTools.Method(cs, "IndoorsMod", [typeof(World), typeof(int), typeof(Fighter)]), "CombatSystem.IndoorsMod", missing);
         s_guarding = Need(AccessTools.Method(cs, "Guarding", [typeof(CharacterCold)]), "CombatSystem.Guarding", missing);
         s_combatConstants = Need(AccessTools.Field(cs, "_combat"), "CombatSystem._combat", missing);
@@ -182,7 +181,7 @@ public static class CombatPatches
             try
             {
                 s_effFn = AccessTools.MethodDelegate<Func<CharacterCold, Meitou.Data.Gameplay.Bodies.StatsEnumerated, float>>(s_eff);
-                s_trainedFn = AccessTools.MethodDelegate<Func<CharacterCold, Meitou.Data.Gameplay.Bodies.StatsEnumerated, float>>(s_trained);
+                s_dodgeRatingFn = AccessTools.MethodDelegate<Func<CharacterCold, bool, float>>(s_dodgeRating);
                 s_guardingFn = AccessTools.MethodDelegate<Func<CharacterCold, bool>>(s_guarding);
                 s_indoorsModFn = AccessTools.MethodDelegate<Func<World, int, Fighter, int>>(s_indoorsMod);
                 s_fitsFn = AccessTools.MethodDelegate<Func<CombatTechnique, int, bool>>(s_fits);
@@ -197,7 +196,8 @@ public static class CombatPatches
         return missing;
     }
 
-    static Func<CharacterCold, Meitou.Data.Gameplay.Bodies.StatsEnumerated, float> s_effFn = null!, s_trainedFn = null!;
+    static Func<CharacterCold, Meitou.Data.Gameplay.Bodies.StatsEnumerated, float> s_effFn = null!;
+    static Func<CharacterCold, bool, float> s_dodgeRatingFn = null!;
     static Func<CharacterCold, bool> s_guardingFn = null!;
     static Func<World, int, Fighter, int> s_indoorsModFn = null!;
     static Func<CombatTechnique, int, bool> s_fitsFn = null!;
@@ -683,15 +683,10 @@ public static class CombatPatches
         bool guarding = s_guardingFn(cold);
         var constants = (CombatConstants)s_combatConstants.GetValue(combat)!;
 
-        // A fighter that cannot block dodges: Kenshi's dodge chance from Martial Arts, slowed by load and bad legs (ChooseDefence's own formula).
-        if (!fighter.CanBlock)
-        {
-            float effective = DefenceFormulas.EffectiveDefence(Stat(cold, Meitou.Data.Gameplay.Bodies.StatsEnumerated.MartialArts),
-                fighter.EncumbranceFactor, Meitou.Simulation.Bodies.Speed.LegFactor(medical), fighter.DefenceBonus, guarding);
-            return DefenceFormulas.BlockChance(effective, read[attacker].AttackSkill, constants, 0, 95);
-        }
+        // A fighter that cannot block dodges: Kenshi's dodge chance from the Dodge stat, slowed by load and bad legs (ChooseDefence's own DodgeRating).
+        if (!fighter.CanBlock) return DefenceFormulas.BlockChance(s_dodgeRatingFn(cold, true), read[attacker].AttackSkill, constants, 0, 95);
         if (fighter.Weapon is not { } weapon) return -1;
-        float meleeDefence = s_trainedFn(cold, Meitou.Data.Gameplay.Bodies.StatsEnumerated.MeleeDefence);
+        float meleeDefence = cold.Stats![Meitou.Data.Gameplay.Bodies.StatsEnumerated.MeleeDefence];   // raw, as ChooseDefence reads it
         int indoors = s_indoorsModFn(world, i, fighter);
         float d = DefenceFormulas.Defence(meleeDefence, weapon.Stats.DefenceMod, true, fighter.DefenceBonus + indoors, guarding);
         float block = DefenceFormulas.BlockChance(d, read[attacker].AttackSkill, constants);
@@ -807,6 +802,28 @@ public static class CombatPatches
                 // if nobody is in its zone when the blow comes), or with "Swing even out of reach" off, wait and step in.
                 var close = q with { Gap = 0 };
                 int near = TechniqueChooser.ChooseAttack(list, in close, roll, out float nearReach);
+                if (near >= 0 && FitsWeapon(all[near], q.Category))
+                {
+                    __result = t_swingAnyway ? near : -1;
+                    maxReach = nearReach;
+                    t_outOfReach = true;
+                    return false;
+                }
+
+                // Nothing of this side at the character's weapon skill (Kenshi's techniques have skill ranges: a low-skill katana has no
+                // left swing below 15): the side's technique whose range is nearest the skill, picked as if the skill were at its edge.
+                float edge = NearestSkill(all, dir, in q);
+                if (float.IsNaN(edge)) continue;
+                var stretched = q with { Skill = edge };
+                pick = TechniqueChooser.ChooseAttack(list, in stretched, roll, out reach);
+                if (pick >= 0 && FitsWeapon(all[pick], q.Category))
+                {
+                    __result = pick;
+                    maxReach = reach;
+                    return false;
+                }
+                var stretchedClose = stretched with { Gap = 0 };
+                near = TechniqueChooser.ChooseAttack(list, in stretchedClose, roll, out nearReach);
                 if (near >= 0 && FitsWeapon(all[near], q.Category))
                 {
                     __result = t_swingAnyway ? near : -1;
@@ -1281,6 +1298,24 @@ public static class CombatPatches
 
     /// <summary>A pick roll that changes from press to press (which of several dodges plays), the same for the same tick.</summary>
     static float Roll(long tick) => (float)((tick * 0.6180339887) % 1.0);
+
+    /// <summary>
+    /// The skill nearest <paramref name="q"/>'s at which some attack of first-blow side <paramref name="dir"/> for the weapon in hand (and the
+    /// posture) is allowed; NaN when the side has none at all, or when one already allows the skill itself (nothing to stretch).
+    /// </summary>
+    static float NearestSkill(IReadOnlyList<CombatTechnique> all, int dir, in AttackQuery q)
+    {
+        float best = float.NaN, bestGap = float.MaxValue;
+        for (int k = 0; k < all.Count; k++)
+        {
+            var t = all[k];
+            if (t.Disabled || t.IsBlock || t.IsDodge || t.IsProne != q.Prone || t.Chance <= 0 || t.MinSkill > t.MaxSkill
+                || t.DirectionOf(1) != dir || !s_fitsFn(t, q.Category)) continue;
+            float s = Math.Clamp(q.Skill, t.MinSkill, t.MaxSkill), gap = MathF.Abs(s - q.Skill);
+            if (gap < bestGap) { bestGap = gap; best = s; }
+        }
+        return bestGap > 0 ? best : float.NaN;
+    }
 
     static bool FitsWeapon(CombatTechnique t, int category) =>
         category == (int)WeaponCategory.Unarmed || s_fitsFn(t, category);

@@ -7,7 +7,7 @@ Full background is in `ManualCombat-handover.txt` (the original claude.ai handov
 ## Project
 - Mount & Blade style melee for **MeitouClient**, the open-source C#/.NET reimplementation of Kenshi (github.com/VlcekM/MeitouClient). It adds directional attacks aimed by mouse flick, hold-to-block, parries, feints, combos, clashing, chambering, hyper armor and manual crossbows.
 - Works together with PZA's "WASD & Controller Support" mod (github.com/PZA-Mods/PZAMeitouWASDController). Manual combat is active only while PZA's WASD is on.
-- License: GPLv3. Current version: **0.9.32**.
+- License: GPLv3. Current version: **0.9.34**.
 - Source: `Manual Combat\ManualCombat\` (src\*.cs, ManualCombat.csproj, meitou.json, build.bat/build.ps1, README.md).
 - Meitou reference source (read-only, outside this repo): `C:\KenshiRef\MeitouClient` (git checkout at the commit of the installed Meitou build).
 
@@ -33,9 +33,9 @@ Full background is in `ManualCombat-handover.txt` (the original claude.ai handov
 - All world changes go through SimCommands, and ALL mod state is hashed (IStateHashed), for determinism and future multiplayer.
 
 ## His PC
-- Meitou install: `C:\Kenshi_Meitou`. Current version: `versions\0.22.2-nightly.20261122.2\` (commit d0fa4495d1a0689aab9e640f5c96ae15729ff0a4, since 2026-11-22; before: 0.22.2-nightly.20261121, 802c1ca). The build's commit is stamped in MeitouClient.dll ("nightly.<date>+<sha>"); C:\KenshiRef\MeitouClient is checked out at it. He runs the Vulkan renderer.
+- Meitou install: `C:\Kenshi_Meitou`. Current version: `versions\0.24.3\` (commit d79fe2705be670edfa402afbcf294955c1ff56ad, since 2026-11-29; checked: build, mod-check PASS with 0.9.33; before: 0.23.0, 50673ec). The build's commit is stamped in MeitouClient.dll ("<version>+<sha>"); C:\KenshiRef\MeitouClient is checked out at it. He runs the Vulkan renderer.
 - .NET SDK 11.0.100 (10.0.100 also installed).
-- Game log: `C:\Kenshi_Meitou\versions\0.22.2-nightly.20261121\log.txt` (next to the game exe; follows the version). Mod lines start with `mod       manualcombat:`, and a session starts at the last `manualcombat: ready`.
+- Game log: `C:\Kenshi_Meitou\versions\0.24.3\log.txt` (next to the game exe; follows the version). Mod lines start with `mod       manualcombat:`, and a session starts at the last `manualcombat: ready`.
 - Kenshi: `C:\Steam Games\steamapps\common\Kenshi`. The mod installs to `Kenshi\mods\ManualCombat`.
 - Workshop mods: `C:\Steam Games\steamapps\workshop\content\233860`. He runs a large mod list that includes the animation mods Great Anims Mod (2725549481), GROUNDED2 (3289699139) and More Combat Animation (1691422256). With his full list, every weapon swings from all four directions.
 - Launcher config: `%LOCALAPPDATA%\Meitou\launcher.json` (InstallFolder, KenshiPath). Saves: `%LOCALAPPDATA%\Meitou\save\` (the test save is `mctest`).
@@ -196,6 +196,15 @@ PZA plans an API in his WASD mod and will patch Manual Combat to use it. It will
 
 ## 0.9.32 (2026-11-22, his choice: tuning settings into an Advanced group)
 - 42 tuning settings moved to the end of ManualCombatSettings with SubGroup "Advanced" (Meitou gathers a sub-group at its first member and opens it the first time it is shown); property names unchanged, so saved values carry over. About 37 stay in the main list (on/off features, look, block beaten chance, longest enemy wait, auto-block, slow motion toggles, debug).
+
+## 0.9.33 (2026-11-29, Meitou 0.24.3 support)
+- Meitou 0.24 reads combat stats as the exe does (commit a55375c): CombatSystem.Trained is gone (the mod turned itself off: "Missing: CombatSystem.Trained"). KenshiBlockChance now reads Melee Defence raw (as ChooseDefence does) and, for fists, the dodge chance from CombatSystem.DodgeRating(cold, guard: true) (the Dodge stat, no longer Martial Arts). RangedFormulas.SkillBlend lost its DexterityMult argument (out-of-fight reload time).
+- Build, install, mod-check PASS on 0.24.3; all 24 patches apply as on 0.23.0; 285 upper-body copies.
+
+## 0.9.34 (2026-11-29, his feedback: "No attack for that direction" left/down with Long Cleaver, Mk II hacker, katanas)
+- Cause: Kenshi techniques have skill ranges (min/max skill, compared with the RAW weapon skill in Meitou 0.24). With his mod list, below Katanas 15 there is no technique tagged right (= the player's LEFT, the mod mirrors L/R) and below 10 no thrust; hackers need 20 (left) and 25 (thrust). Not a bug.
+- His choice: **nearest attack**. ChooseAttackPrefix: when nothing of the aimed side fits the skill, NearestSkill finds the skill edge of that side's nearest technique (same weapon category, posture, enabled, chance > 0) and the pick is made as if the skill were there. Kenshi's normal pick otherwise.
+- Checked offline (scratchpad techdump tool: loads his merged data, runs TechniqueChooser.ChooseAttack): katana and cleaver get an attack on all four sides at skill 0 to 30. mod-check PASS on 0.24.3.
 
 ## Open / next
 - Tested 2026-11-20/21 through the test channel: blocks, parries, combos, clash and crush-through, chamber, hyper armor, dodge, crossbow (swap, reload, shot, steadying). He liked scenario tests and fuzzing via the test channel.

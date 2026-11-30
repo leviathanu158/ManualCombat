@@ -2,16 +2,34 @@ MANUAL COMBAT - NOTES FOR THE NEXT SESSION (written 2026-11-22, end of a long se
 Read CLAUDE.md first (it is loaded automatically). This file adds where things stand and how to work.
 
 STATE
-- Installed: 0.9.32 (Kenshi\mods\ManualCombat). Meitou 0.22.2-nightly.20261122.2 (commit d0fa449; C:\KenshiRef\MeitouClient checked out at it).
-- Last commit: 3482bd4 / tag v0.9.26. 0.9.27 to 0.9.32 are NOT committed yet. Commit when he asks (git: "C:\Program Files\Git\cmd\git.exe",
+- Installed: 0.9.34 (Kenshi\mods\ManualCombat). Meitou 0.24.3 (commit d79fe27; C:\KenshiRef\MeitouClient checked out at it).
+  build.ps1 $wantVersion = "0.24.3". 0.9.33 = the 0.24.3 fix, 0.9.34 = nearest attack for skill-locked sides (CLAUDE.md sections).
+- Last commit: 4f55324 (0.9.32). 0.9.33 and 0.9.34 are NOT committed yet. Commit when he asks (git: "C:\Program Files\Git\cmd\git.exe",
   message via -F file; end with "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>").
-- Version history 0.9.20-0.9.32: see the per-version sections in CLAUDE.md.
+- Version history 0.9.20-0.9.34: see the per-version sections in CLAUDE.md.
 
 WHAT HE CONFIRMED WORKS (his hand tests)
 - Held swings, walking while holding, side-switch morph (one 0.2 s morph at a time, 0.9.30), crossbow auto-target (0.9.29), aimed bolts
   (0.9.27), pointer hidden in fights, crossbow in hand for out-of-fight reloads.
 
+FINDINGS 2026-11-24
+- 2026-11-24 later: Meitou 0.23.0 is out (a release, not a nightly) and he runs it. Checked: no method the mod hooks changed shape
+  (nightly 20261122.2 -> 0.23.0: StartDefence gained an EffectBuffer, Reload a World; the mod binds by name, fine). Clean build against
+  0.23.0, mod-check PASS, "manualcombat: ready" in his 0.23.0 log. Upper-body copies headless: 269 (was 286 with his full list in game).
+  Workshop players on 0.22.1 should update to 0.23.0: gameVersion ">=0.22.2" accepts it.
+  CONFIRMED: the Workshop commenter was on 0.22.1; after updating to 0.23.0 the mod works. Answer for "O does nothing": update Meitou.
+- Workshop comment "O does nothing, still auto attacks": most likely the player runs STABLE Meitou 0.22.1 (latest non-nightly tag),
+  and our meitou.json says gameVersion ">=0.22.2" (only nightlies so far), so Meitou refuses the mod -> plain Kenshi fighting, no O key.
+  The mod starts fine on his newest nightlies (0.22.2-nightly.20261123.2 and .20261124, log "manualcombat: ready").
+  Options for him: tell players to use the nightly (pre-release) channel / wait for 0.22.2 stable, or check whether the mod could run on
+  0.22.1 (would need every reflected name checked against tag v0.22.1; CLAUDE.md rule says gameVersion ">=0.22.2", his decision).
+
 OPEN / LATER
+- Workshop report (2026-11-25): "martial arts: sometimes damage but no animation plays" (not with swords). Not reproduced yet; he has not
+  seen it. Started: technique clips always exist in the library (AnimationDefinition.FromTechnique), so suspects are the mod's timing
+  changes on fist swings (Rescale for riposte/combo, cut recovery, held-swing freeze) or a clip name missing in the skeleton. Plan: fist
+  fight via the test channel (agent "unequip <weapon>" makes Su unarmed), "anim-layers --id c:0.0" each tick, check a technique layer has
+  weight when Su's blow lands.
 - Low-stance wind-ups look off over walking legs (upper body copy keeps the crouch) - known, not fixed.
 - Rear blows (behind) still show no incoming arrow.
 - Aimed bolts: left/right limbs may be swapped (handedness not verified).

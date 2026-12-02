@@ -9,6 +9,11 @@ public sealed class ManualCombatSettings
 {
     public const string AimMouse = "Mouse flick", AimKeys = "Movement keys";
 
+    [Setting("On at start",
+        Hint = "On: manual combat is on when the game starts (O still turns it off and on while you play). Off: it starts off until you press O. "
+            + "Kept between games, like WASD's own On at start.")]
+    public bool OnAtStart { get; set; } = true;
+
     [Setting("Aim swings and guards with",
         Hint = "Mouse flick: the last way you moved the mouse picks the side (left, right, up = overhead, down = thrust), as in Mount & Blade. "
             + "Movement keys: hold A, D, W or S instead.",

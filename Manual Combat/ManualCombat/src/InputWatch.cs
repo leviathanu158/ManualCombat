@@ -86,6 +86,7 @@ public static partial class InputWatch
     public static void Register(ModContext c)
     {
         s_ctx = c;
+        Enabled = ManualCombatMod.Settings.OnAtStart;   // the saved values are set before AddSettings returns
         // Left and right click are the game's Select and Command (taken in fights by MouseDownPrefix): these are extra keys, unbound by default.
         s_attack = c.AddKeyAction("fight-attack", "Attack (also Select in a fight)", OnAttack);
         s_block = c.AddKeyAction("fight-block", "Block, hold (also Command in a fight)", OnBlock);

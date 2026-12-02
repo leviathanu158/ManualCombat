@@ -2,10 +2,16 @@ MANUAL COMBAT - NOTES FOR THE NEXT SESSION (written 2026-11-22, end of a long se
 Read CLAUDE.md first (it is loaded automatically). This file adds where things stand and how to work.
 
 STATE
-- Installed: 0.9.34 (Kenshi\mods\ManualCombat). Meitou 0.24.3 (commit d79fe27; C:\KenshiRef\MeitouClient checked out at it).
-  build.ps1 $wantVersion = "0.24.3". 0.9.33 = the 0.24.3 fix, 0.9.34 = nearest attack for skill-locked sides (CLAUDE.md sections).
-- Last commit: 4f55324 (0.9.32). 0.9.33 and 0.9.34 are NOT committed yet. Commit when he asks (git: "C:\Program Files\Git\cmd\git.exe",
+- Installed: 0.9.35 (Kenshi\mods\ManualCombat). Meitou 0.25.1-nightly.20261201 (commit ed549bc; C:\KenshiRef\MeitouClient checked
+  out at it). build.ps1 $wantVersion = "0.25.1". 0.9.33 = the 0.24.3 fix, 0.9.34 = nearest attack, 0.9.35 = On at start (CLAUDE.md).
+- Last commit: 0.9.35 (see git log). Commit when he asks (git: "C:\Program Files\Git\cmd\git.exe",
   message via -F file; end with "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>").
+- 2026-12-02: installed 0.9.35 (On at start setting, a player's request), built against Meitou 0.25.1-nightly.20261201
+  (ed549bc; KenshiRef checked out at it; build.ps1 $wantVersion "0.25.1"); mod-check PASS. 0.24.5 is installed too (0.24.4 is gone).
+  Saves moved to C:\Kenshi_Meitou\save (launcher DataInInstallFolder; meitou.user.json is in C:\Kenshi_Meitou too). He made a NEW
+  mctest there (2026-12-02; mod-check PASS on it). Its characters/spot are not checked yet: look with "state" before relying on
+  Su (c:0.0) / Zagan or the bandit mob coordinates below. start.ps1/bench.ps1 now use C:\Kenshi_Meitou (working dir and save)
+  and the newest installed Meitou version folder.
 - Version history 0.9.20-0.9.34: see the per-version sections in CLAUDE.md.
 
 WHAT HE CONFIRMED WORKS (his hand tests)
@@ -43,7 +49,7 @@ HOW TO WORK WITH HIM (beyond CLAUDE.md)
 - He often prefers to test looks/feel himself: offer, don't insist. Only run in-game tests that check logic.
 - Test in SHORT steps (one scenario per call, a few minutes max), check results, stop and fix a stuck test at once (he stops long runs).
 - Build: build.ps1 (close the game first: the DLL is locked while it runs). Bump version in meitou.json, ManualCombat.csproj, README.
-- After a build: headless check = meitou-tools.exe mod-check "%LOCALAPPDATA%\Meitou\save\mctest" (run from %LOCALAPPDATA%\Meitou with
+- After a build: headless check = meitou-tools.exe mod-check "C:\Kenshi_Meitou\save\mctest" (run from C:\Kenshi_Meitou with
   KENSHI_PATH set); look for "manualcombat: ready" and "PASS".
 - PowerShell 5.1: Set-Content -Encoding utf8 writes a BOM (breaks mods.cfg / README); use ascii or [IO.File]::WriteAllLines.
 - Don't kill his game process (the auto-mode classifier blocks it); quit test games through the agent channel ("quit").

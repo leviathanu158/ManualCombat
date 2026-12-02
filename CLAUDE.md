@@ -7,7 +7,7 @@ Full background is in `ManualCombat-handover.txt` (the original claude.ai handov
 ## Project
 - Mount & Blade style melee for **MeitouClient**, the open-source C#/.NET reimplementation of Kenshi (github.com/VlcekM/MeitouClient). It adds directional attacks aimed by mouse flick, hold-to-block, parries, feints, combos, clashing, chambering, hyper armor and manual crossbows.
 - Works together with PZA's "WASD & Controller Support" mod (github.com/PZA-Mods/PZAMeitouWASDController). Manual combat is active only while PZA's WASD is on.
-- License: GPLv3. Current version: **0.9.34**.
+- License: GPLv3. Current version: **0.9.35**.
 - Source: `Manual Combat\ManualCombat\` (src\*.cs, ManualCombat.csproj, meitou.json, build.bat/build.ps1, README.md).
 - Meitou reference source (read-only, outside this repo): `C:\KenshiRef\MeitouClient` (git checkout at the commit of the installed Meitou build).
 
@@ -33,12 +33,12 @@ Full background is in `ManualCombat-handover.txt` (the original claude.ai handov
 - All world changes go through SimCommands, and ALL mod state is hashed (IStateHashed), for determinism and future multiplayer.
 
 ## His PC
-- Meitou install: `C:\Kenshi_Meitou`. Current version: `versions\0.24.3\` (commit d79fe2705be670edfa402afbcf294955c1ff56ad, since 2026-11-29; checked: build, mod-check PASS with 0.9.33; before: 0.23.0, 50673ec). The build's commit is stamped in MeitouClient.dll ("<version>+<sha>"); C:\KenshiRef\MeitouClient is checked out at it. He runs the Vulkan renderer.
+- Meitou install: `C:\Kenshi_Meitou`. Current version: `versions\0.25.1-nightly.20261201\` (commit ed549bc9aac2182824f007b89012f23afcc5a869, since 2026-12-01; mod-check PASS with 0.9.35; 0.24.5 477e9c4 also installed; before: 0.24.3 d79fe27, 0.23.0 50673ec). Saves are now in `C:\Kenshi_Meitou\save` (launcher DataInInstallFolder; run mod-check from C:\Kenshi_Meitou). He made a new mctest there on 2026-12-02 (contents not checked yet; the old one is gone). The build's commit is stamped in MeitouClient.dll ("<version>+<sha>"); C:\KenshiRef\MeitouClient is checked out at it. He runs the Vulkan renderer.
 - .NET SDK 11.0.100 (10.0.100 also installed).
-- Game log: `C:\Kenshi_Meitou\versions\0.24.3\log.txt` (next to the game exe; follows the version). Mod lines start with `mod       manualcombat:`, and a session starts at the last `manualcombat: ready`.
+- Game log: `C:\Kenshi_Meitou\versions\0.25.1-nightly.20261201\log.txt` (next to the game exe; follows the version). Mod lines start with `mod       manualcombat:`, and a session starts at the last `manualcombat: ready`.
 - Kenshi: `C:\Steam Games\steamapps\common\Kenshi`. The mod installs to `Kenshi\mods\ManualCombat`.
 - Workshop mods: `C:\Steam Games\steamapps\workshop\content\233860`. He runs a large mod list that includes the animation mods Great Anims Mod (2725549481), GROUNDED2 (3289699139) and More Combat Animation (1691422256). With his full list, every weapon swings from all four directions.
-- Launcher config: `%LOCALAPPDATA%\Meitou\launcher.json` (InstallFolder, KenshiPath). Saves: `%LOCALAPPDATA%\Meitou\save\` (the test save is `mctest`).
+- Launcher config: `%LOCALAPPDATA%\Meitou\launcher.json` (InstallFolder, KenshiPath). Saves: `C:\Kenshi_Meitou\save\` since 2026-12-02 (DataInInstallFolder; was %LOCALAPPDATA%\Meitou\save). The test save is `mctest`.
 - Test scripts: `C:\Kenshi_Meitou\test\` (start-test-game.bat, check-channel.bat). Control dir: `C:\Kenshi_Meitou\ctl\`. `meitou-tools.exe` (probe, mod-check) is in the version folder.
 - `kenshi-workshop-pipeline\` (beside this file) is a separate SteamCMD upload tool. It is not part of the mod repo.
 
@@ -107,7 +107,7 @@ Kenshi facts:
 - 0.9.0 gave held blocks a fixed 100% (ChooseDefence prefix); replaced in 0.9.4 (ManualCombatSystem.BlockHolds).
 - **Chambering** works against attackers in front or at the side, not from too far behind: up to 120° off the character's heading (ManualCombatSystem.ChamberArcDegrees, 0.9.6).
 - **Blocking is always directional**: no setting (the user: "an integral part of the mod"). Removed the Directional blocking option in 0.9.4.
-- Test runs must start Meitou with the working directory `%LOCALAPPDATA%\Meitou` (as the launcher does): Meitou reads `meitou.user.json` from the working directory, so starting in the version folder uses an almost empty settings file there instead of his.
+- Test runs must start Meitou with the working directory `C:\Kenshi_Meitou` (as the launcher does; it was %LOCALAPPDATA%\Meitou before 2026-12-02): Meitou reads `meitou.user.json` from the working directory, so starting in the version folder uses an almost empty settings file there instead of his.
 
 ## Rejected: don't re-propose
 - U as Passive stance, and a "disengaged" mode (abusable). The chosen fix is Alt+right click.
@@ -121,7 +121,7 @@ Kenshi facts:
 
 ## Testing
 - His build has `--control-dir` but NOT `--headless`. The game window must stay visible, or loading stalls. A load takes about 4–5 min.
-- `C:\Kenshi_Meitou\test\start-test-game.bat` starts `MeitouClient.exe --windowed --load %LOCALAPPDATA%\Meitou\save\mctest --control-dir C:\Kenshi_Meitou\ctl`. It also sets KENSHI_PATH and MANUALCOMBAT_TEST_DIR.
+- `C:\Kenshi_Meitou\test\start-test-game.bat` starts `MeitouClient.exe --windowed --load %LOCALAPPDATA%\Meitou\save\mctest (old path: use C:\Kenshi_Meitou\save\mctest or tools\test\start.ps1) --control-dir C:\Kenshi_Meitou\ctl`. It also sets KENSHI_PATH and MANUALCOMBAT_TEST_DIR.
 - **Agent channel**:
   - Write `<id> <command>` to `ctl\cmd` atomically (temp file + rename), then read JSON lines from `ctl\out` (skip "event" lines).
   - Commands: state, observe --brief, select, spawn-at x z [record] --aggro, order attack, pause, step n, resume, heal, kill, tp, screenshot, quit.
@@ -210,3 +210,7 @@ PZA plans an API in his WASD mod and will patch Manual Combat to use it. It will
 - Tested 2026-11-20/21 through the test channel: blocks, parries, combos, clash and crush-through, chamber, hyper armor, dodge, crossbow (swap, reload, shot, steadying). He liked scenario tests and fuzzing via the test channel.
 - After testing: one commit that makes the tested settings the mod's defaults, so it plays well out of the box. His tuned values so far: Chamber window 0.5, Stagger grace 0.5, Hint height 44 (that last one was lost with the stray test settings file).
 - Later: crossbow zoom, melee weapon swap, a handoff note for PZA, and a Steam Workshop page. Check whether Meitou code mods can ship as Workshop mods.
+
+## 0.9.35 (2026-12-02, a player's request)
+- **On at start** setting (top of the list, default on): manual combat starts on or off with the game, kept between games like PZA's own On at start (InputWatch.Register sets Enabled from it; Meitou sets saved values before AddSettings returns). O still toggles any time, in or out of fights.
+- build.ps1 $wantVersion = "0.25.1"; built against 0.25.1-nightly.20261201, mod-check PASS there (save quicksave). 0.9.34 also started fine on 0.24.4, 0.24.5 and 0.25.1 (their logs).

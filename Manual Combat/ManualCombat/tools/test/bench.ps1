@@ -1,7 +1,7 @@
 # bench.ps1 -Name n [-NoMod]: Meitou's play benchmark on mctest (segments settle, idle, orbit, fight), hidden window; results in scratchpad\bench\<n>.
 param([string]$Name, [switch]$NoMod, [string]$Only = "settle,idle,orbit,fight")
 $s = Split-Path -Parent $MyInvocation.MyCommand.Path
-$v = "C:\Kenshi_Meitou\versions\0.22.2-nightly.20261122.2"
+$v = (Get-ChildItem "C:\Kenshi_Meitou\versions" -Directory | Where-Object { Test-Path "$($_.FullName)\MeitouClient.exe" } | Sort-Object { (Get-Item "$($_.FullName)\MeitouClient.exe").LastWriteTime } | Select-Object -Last 1).FullName   # the newest installed Meitou
 $out = Join-Path $s "bench\$Name"
 New-Item -ItemType Directory -Force $out | Out-Null
 $env:KENSHI_PATH = "C:\Steam Games\steamapps\common\Kenshi"
@@ -14,7 +14,7 @@ if ($NoMod) {
   $cfgArgs = @("--mods-cfg", "`"$cfg`"")
 }
 $t0 = Get-Date
-$p = Start-Process -FilePath "$v\MeitouClient.exe" -WorkingDirectory "$env:LOCALAPPDATA\Meitou" -PassThru -Wait `
-  -ArgumentList (@("--hidden-window", "--load", "`"$env:LOCALAPPDATA\Meitou\save\mctest`"", "--play-bench", "`"$out`"") + $cfgArgs)
+$p = Start-Process -FilePath "$v\MeitouClient.exe" -WorkingDirectory "C:\Kenshi_Meitou" -PassThru -Wait `
+  -ArgumentList (@("--hidden-window", "--load", "`"C:\Kenshi_Meitou\save\mctest`"", "--play-bench", "`"$out`"") + $cfgArgs)
 "${Name}: exit $($p.ExitCode) after $([int]((Get-Date) - $t0).TotalSeconds) s"
 if (Test-Path "$out\summary.md") { Get-Content "$out\summary.md" | Select-Object -First 40 }

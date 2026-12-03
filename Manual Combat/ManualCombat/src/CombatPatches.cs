@@ -28,6 +28,7 @@ public static class CombatPatches
     static AccessTools.FieldRef<CombatSystem, CombatSlot[]> s_read = null!;
     static AccessTools.FieldRef<CombatSystem, CombatTechnique[]> s_techniques = null!;
 
+    static MethodInfo? s_applyBlow;
     static MethodInfo s_startAttack = null!, s_chooseAttack = null!, s_chooseDefence = null!, s_startDefence = null!, s_applyBlocked = null!;
     /// <summary>CombatSystem.HasInitiative: the dice roll between two fighters for who may swing.</summary>
     static MethodInfo s_hasInitiative = null!;
@@ -96,6 +97,11 @@ public static class CombatPatches
         s_chooseDefence = Need(AccessTools.Method(cs, "ChooseDefence"), "CombatSystem.ChooseDefence", missing);
         s_startDefence = Need(AccessTools.Method(cs, "StartDefence"), "CombatSystem.StartDefence", missing);
         s_applyBlocked = Need(AccessTools.Method(cs, "ApplyBlocked"), "CombatSystem.ApplyBlocked", missing);
+        // Optional (0.9.37): without it a dodge into the blow is not failed and a slip staggers nobody; the rest runs.
+        s_applyBlow = AccessTools.Method(cs, "ApplyBlow");
+        if (s_applyBlow is not null && (s_applyBlow.GetParameters() is not [{ Name: "world" }, { Name: "e" } eParam]
+            || eParam.ParameterType.GetElementType() != typeof(Effect)))
+            s_applyBlow = null;
         s_hasInitiative = Need(AccessTools.Method(cs, "HasInitiative"), "CombatSystem.HasInitiative", missing);
         s_velocity = Need(AccessTools.Method(typeof(CombatSteering), "Velocity"), "CombatSteering.Velocity", missing);
         s_steer = Need(AccessTools.Method(typeof(PursuitSystem), "Steer"), "PursuitSystem.Steer", missing);
@@ -219,6 +225,12 @@ public static class CombatPatches
             h.Patch(s_startDefence, postfix: Hook(nameof(StartDefencePostfix)));
             lines.Add("patched CombatSystem.StartDefence");
             h.Patch(s_applyBlocked, postfix: Hook(nameof(ApplyBlockedPostfix)));
+            if (s_applyBlow is not null)
+            {
+                h.Patch(s_applyBlow, prefix: Hook(nameof(ApplyBlowPrefix)));
+                lines.Add("patched CombatSystem.ApplyBlow (directional dodges, slip counter)");
+            }
+            else lines.Add("CombatSystem.ApplyBlow not found: a dodge into the blow is not failed and a slip staggers nobody");
             lines.Add("patched CombatSystem.ApplyBlocked");
             h.Patch(s_hasInitiative, postfix: Hook(nameof(HasInitiativePostfix)));
             lines.Add("patched CombatSystem.HasInitiative");
@@ -536,9 +548,16 @@ public static class CombatPatches
     /// The dodge the fighter's weapon class has (the game's dodge pick, as for a fighter that cannot block), else an unarmed one (Martial Arts'
     /// dodges); from the data, so animation mods' dodges count. Null when there is none.
     /// </summary>
-    public static (int Index, CombatTechnique Technique)? DodgeTechnique(CombatSystem combat, Fighter fighter, bool prone, float roll = 0.5f)
+    public static (int Index, CombatTechnique Technique)? DodgeTechnique(CombatSystem combat, Fighter fighter, bool prone, float roll = 0.5f,
+        CharacterCold? cold = null, int way = -1)
     {
         var all = s_techniques(combat);
+        // Directional dodges (0.9.37): the dodges moving the asked way; none that way: the back ones; none of those either: any.
+        if (way >= 0 && cold is not null)
+        {
+            if (DodgeTechnique(combat, fighter, prone, roll, cold, way, all) is { } aimed) return aimed;
+            if (way != DodgeWays.Back && DodgeTechnique(combat, fighter, prone, roll, cold, DodgeWays.Back, all) is { } back) return back;
+        }
         int category = s_movesCategoryFn(combat, fighter, fighter.TechniqueCategory);
         // Kenshi's "Dodge back fall" and "Dodge back fly" throw the dodger down: left out while another dodge serves (setting).
         CombatTechnique[] pool = ManualCombatMod.Settings.NoFallingDodges ? Upright(all) : all;
@@ -556,6 +575,32 @@ public static class CombatPatches
                 chanceRoll: 0, pickRoll: roll);
     }
 
+    /// <summary>The dodge of one way only (the others weighted 0 for this pick), or null when the fighter has none that way.</summary>
+    static (int Index, CombatTechnique Technique)? DodgeTechnique(CombatSystem combat, Fighter fighter, bool prone, float roll, CharacterCold cold,
+        int way, CombatTechnique[] all)
+    {
+        var only = new CombatTechnique[all.Length];
+        bool any = false;
+        for (int k = 0; k < all.Length; k++)
+        {
+            bool keep = all[k].IsDodge && DodgeWays.WayOf(combat, cold, all[k]) == way;
+            only[k] = keep ? all[k] : all[k] with { Chance = 0 };
+            any |= keep;
+        }
+        if (!any) return null;
+        int category = s_movesCategoryFn(combat, fighter, fighter.TechniqueCategory);
+        CombatTechnique[] pool = ManualCombatMod.Settings.NoFallingDodges ? [.. only.Select((t, k) => IsFalling(t) ? t with { Chance = 0 } : t)] : only;
+        int pick = Pick(pool, category);
+        if (pick < 0 && category != (int)WeaponCategory.Unarmed) pick = Pick(pool, (int)WeaponCategory.Unarmed);
+        return pick >= 0 && all[pick].IsDodge ? (pick, all[pick]) : null;
+
+        int Pick(CombatTechnique[] list, int c) =>
+            TechniqueChooser.ChooseReaction(list, c, prone, canBlock: false, 0, blockChancePercent: 0, dodgeChancePercent: 100, chanceRoll: 0, pickRoll: roll);
+    }
+
+    static bool IsFalling(CombatTechnique t) => t.IsDodge && (t.Name.Contains("fall", StringComparison.OrdinalIgnoreCase)
+        || t.Name.Contains(" fly", StringComparison.OrdinalIgnoreCase));
+
     static readonly ConditionalWeakTable<CombatTechnique[], CombatTechnique[]> s_upright = new();
 
     /// <summary>The techniques with the falling dodges (a dodge named "... fall" or "... fly") weighted 0, cached per list.</summary>
@@ -563,11 +608,23 @@ public static class CombatPatches
         [.. list.Select(t => t.IsDodge && (t.Name.Contains("fall", StringComparison.OrdinalIgnoreCase)
             || t.Name.Contains(" fly", StringComparison.OrdinalIgnoreCase)) ? t with { Chance = 0 } : t)]);
 
-    /// <summary>How many ticks <paramref name="tech"/> plays for the fighter as a defence (the combat system's own clip length and play rate).</summary>
-    public static int ClipTicks(CombatSystem combat, World world, int slot, CharacterCold cold, CombatTechnique tech)
+    /// <summary>
+    /// How many ticks <paramref name="tech"/> plays for the fighter as a defence (the combat system's own clip length and play rate); a dodge whose
+    /// data plays it faster than <paramref name="dodgeCap"/> is stretched to that speed (0.9.36: an animation mod's 1.5x back dodge looked like
+    /// phasing through the enemy).
+    /// </summary>
+    public static int ClipTicks(CombatSystem combat, World world, int slot, CharacterCold cold, CombatTechnique tech, float dodgeCap = float.MaxValue)
     {
         float rate = (float)s_playRate.Invoke(combat, [world, slot, cold, tech, false])!;
-        return (int)s_ticks.Invoke(combat, [tech, rate, world.TickSeconds, cold])!;
+        int ticks = (int)s_ticks.Invoke(combat, [tech, rate, world.TickSeconds, cold])!;
+        return tech.IsDodge ? CappedDodgeTicks(ticks, tech, dodgeCap) : ticks;
+    }
+
+    /// <summary>A dodge's ticks at no more than <paramref name="cap"/> times its clip's own speed (its data's anim speed mult above the cap is undone).</summary>
+    public static int CappedDodgeTicks(int ticks, CombatTechnique tech, float cap)
+    {
+        float mult = MathF.Max(tech.AnimSpeedMult, 0.1f);
+        return mult > cap && cap >= 1 ? (int)MathF.Ceiling(ticks * mult / cap) : ticks;
     }
 
     /// <summary>How many enemies are fighting the fighter in <paramref name="slot"/> (their target, alive, up, within 50 units).</summary>
@@ -695,6 +752,19 @@ public static class CombatPatches
         return block;
     }
 
+    /// <summary>
+    /// Kenshi's dodge chance (percent) for the fighter in <paramref name="i"/> against <paramref name="attacker"/>: its dodge rating (the Dodge stat,
+    /// slowed by load and bad legs, as ChooseDefence's own DodgeRating) against the attacker's attack skill, capped at 95. -1 when there is none.
+    /// </summary>
+    public static float KenshiDodgeChance(CombatSystem combat, World world, int i, int attacker)
+    {
+        if (world.Characters.Cold(i) is not { Fighter: not null } cold) return -1;
+        var read = s_read(combat);
+        if ((uint)attacker >= (uint)read.Length) return -1;
+        var constants = (CombatConstants)s_combatConstants.GetValue(combat)!;
+        return DefenceFormulas.BlockChance(s_dodgeRatingFn(cold, true), read[attacker].AttackSkill, constants, 0, 95);
+    }
+
     /// <summary>A block of the fighter's weapon class for any side but <paramref name="side"/> (a guard the blow beats, as Kenshi's failed roll raises), or -1.</summary>
     public static int BeatenGuard(CombatSystem combat, Fighter fighter, bool prone, int side)
     {
@@ -732,6 +802,7 @@ public static class CombatPatches
             // No request, or this one is used up or stale: the hand-fought character does not swing on its own.
             if (mc.AttackSeq < 0 || s.AttackSeq != mc.AttackSeq || now > mc.AttackUntil) return false;
             if (now < mc.FeintLockUntil) return false;   // just feinted: the next swing waits a moment
+            if (now < mc.SlipStepUntil) return false;    // a slip's sidestep first, then the punch
 
             t_wantDir = mc.AttackTag(mc.AttackDir);
             t_asked = true;
@@ -1369,7 +1440,7 @@ public static class CombatPatches
 
             // The dodge button: within its window the coming swing is met with a dodge, block held or not.
             if (mc.Dodging(world.Tick) && cold.Fighter is { } dodger
-                && DodgeTechnique(__instance, dodger, cold.Medical!.Prone, Roll(world.Tick)) is { } dodge)
+                && DodgeTechnique(__instance, dodger, cold.Medical!.Prone, Roll(world.Tick), cold, DodgeWays.FromAim(mc.DodgeAim)) is { } dodge)
             {
                 __result = dodge.Index;
                 mc.Detail($"dodging the swing with '{dodge.Technique.Name}'");
@@ -1413,9 +1484,13 @@ public static class CombatPatches
                     mc.Detail("dodge beaten (the dodge roll lost)");
                     return false;
                 }
-                __result = DodgeTechnique(__instance, fighter, prone, Roll(world.Tick))?.Index ?? -1;
-                if (perfect && __result >= 0) mc.PerfectDodge(lands);
-                mc.Detail($"swing coming: {(perfect ? "perfect " : "")}dodge{(__result < 0 ? " - no dodge move" : "")}");
+                // Directional dodges (0.9.37; W A S D since 0.9.38): the movement key held picks the way; a dodge into the blow is no perfect dodge (and fails).
+                var picked = DodgeTechnique(__instance, fighter, prone, Roll(world.Tick), cold, DodgeWays.FromAim(mc.DodgeKeys));
+                __result = picked?.Index ?? -1;
+                int way = picked is { } p ? DodgeWays.WayOf(__instance, cold, p.Technique) : DodgeWays.Back;
+                bool into = __result >= 0 && DodgeWays.Into(way, side);
+                if (perfect && __result >= 0 && !into) mc.PerfectDodge(lands);
+                mc.Detail($"swing coming from {Dir.Name(side)}: {(perfect && !into ? "perfect " : "")}dodge {DodgeWays.Name(way)}{(into ? " - INTO the blow" : "")}{(__result < 0 ? " - no dodge move" : "")}");
                 return false;
             }
 
@@ -1479,6 +1554,9 @@ public static class CombatPatches
             var tech = s_techniques(__instance)[s.ReactTech];
             if (!(tech.IsBlock || tech.IsDodge)) return;
 
+            // A dodge plays no faster than the cap (0.9.36): its clip just started, so it is lengthened from the same start.
+            if (tech.IsDodge && s.ReactStart >= world.Tick - 1) s.ReactTicks = CappedDodgeTicks(s.ReactTicks, tech, mc.DodgeSpeedCap);
+
             // A block counts past half its clip, a dodge from 0.1 of it (HitOutcomes): the clip is set to be that far on when the blow lands.
             int lands = (int)s_blowLands.GetValue(__args[s_startDefenceSwing])!;
             float least = tech.IsDodge ? HitOutcomes.DodgeFrom : HitOutcomes.BlockProgress;
@@ -1525,6 +1603,69 @@ public static class CombatPatches
         {
             ManualCombatMod.LogException("ApplyBlocked postfix", e);
         }
+    }
+
+    /// <summary>
+    /// A blow about to be applied to the hand-fought character (before the game decides blocked, dodged or hit):
+    ///   - a slip (ManualCombatSystem: a fist counter pressed into this swing, its sidestep under way): the attacker staggers (once per slip);
+    ///   - directional dodges (0.9.37): a dodge that moves into the blow (CombatPatches/DodgeWays) is dropped, so the blow lands.
+    /// </summary>
+    static void ApplyBlowPrefix(CombatSystem __instance, World world, object[] __args)
+    {
+        try
+        {
+            var mc = ManualCombatSystem.For(world);
+            if (mc is null || mc.Slot < 0 || __args[1] is not Effect e) return;
+            int a = e.Source, d = e.Target, blow = e.Arg, seq = (int)e.Amount;
+            if (d != mc.Slot || !mc.Controls(world, d)) return;
+            var slots = s_write(__instance);
+            var all = s_techniques(__instance);
+            var prev = world.Characters.Previous;
+            if ((uint)d >= (uint)slots.Length || (uint)a >= (uint)slots.Length || (uint)a >= (uint)prev.Length || (uint)d >= (uint)prev.Length) return;
+            int tech = (int)e.Position.X;
+            if ((uint)tech >= (uint)all.Length) return;
+
+            if (mc.SlipsFrom(a, seq, world.Tick)) mc.Slipped(world, a, (int)world.Tick);
+
+            ref var ds = ref slots[d];
+            if (ds.ReactTech < 0 || (uint)ds.ReactTech >= (uint)all.Length || !all[ds.ReactTech].IsDodge || world.Characters.Cold(d) is not { } cold) return;
+            int side = HitOutcomes.Facing(all[tech].DirectionOf(blow), HitOutcomes.Behind(prev[a].Position, prev[d].Position, prev[d].Yaw));
+            int way = DodgeWays.WayOf(__instance, cold, all[ds.ReactTech]);
+            if (DodgeWays.Into(way, side))
+            {
+                ds.ReactTech = -1;
+                mc.Detail($"dodged {DodgeWays.Name(way)} INTO the blow from {Dir.Name(side)}: it lands");
+                return;
+            }
+            // The dodge key's dodge (0.9.39, his rule): it can be beaten as a block can, by Kenshi's dodge roll, half as often (Block beaten
+            // chance); a perfect dodge always works. (Fists' held right click rolls in ChooseDefence; a slip's sidestep never rolls.)
+            if (mc.Dodging(world.Tick) && ds.ReactTech == mc.DodgeShown && !mc.DodgeHolds(world, a, seq, blow, (int)world.Tick))
+            {
+                ds.ReactTech = -1;
+                mc.Detail($"dodge {DodgeWays.Name(way)} beaten by the dodge roll: the blow lands");
+            }
+        }
+        catch (Exception ex)
+        {
+            ManualCombatMod.LogException("ApplyBlow prefix", ex);
+        }
+    }
+
+    /// <summary>The combat system's techniques (the read list).</summary>
+    internal static CombatTechnique[] Techniques(CombatSystem combat) => s_techniques(combat);
+
+    /// <summary>Staggers the fighter in <paramref name="a"/> as a parried attacker is (a solid blow to the chest), for the slip counter.</summary>
+    internal static void StaggerAttacker(CombatSystem combat, World world, int a, int now)
+    {
+        var slots = s_write(combat);
+        if ((uint)a >= (uint)slots.Length || world.Characters.Cold(a) is not { } ac) return;
+        var slot = slots[a];
+        slot.HitPart = ChestOf(ac);
+        slot.HitBehind = false;
+        ulong counter = 0x534C4950UL ^ ((ulong)(uint)a << 32) ^ (uint)now;
+        object[] args = [world, slot, a, ac, true, now, counter, false];
+        s_stagger.Invoke(combat, args);
+        slots[a] = (CombatSlot)args[1];
     }
 
     static int ChestOf(CharacterCold c)

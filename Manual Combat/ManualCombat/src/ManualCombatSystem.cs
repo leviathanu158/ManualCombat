@@ -103,6 +103,12 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
     // ---- Dodge: the window a dodge press holds, its move and that move's length. ----
     public long DodgeTick { get; private set; } = long.MinValue;
     public int DodgeTicks { get; private set; }
+    /// <summary>The movement key held when the dodge key was last pressed (directional dodges: A left, D right, else back).</summary>
+    public int DodgeAim { get; private set; }
+    /// <summary>The movement key held now (from the footwork): the dodge direction of a right click with fists.</summary>
+    public int DodgeKeys { get; private set; }
+    /// <summary>Right click is down with fists (one dodge per press).</summary>
+    bool _fistDodgeDown;
     /// <summary>The dodge move shown with no swing coming (an index in the combat system's techniques; -1 none).</summary>
     public int DodgeShown { get; private set; } = -1;
     /// <summary>Set once a real dodge (one meeting a swing) played for the press: the shown one is not replayed after it.</summary>
@@ -130,6 +136,8 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
     public bool HyperArmorOn { get; private set; }
     float _poiseScale;
     int _poise, _poiseRefillTicks, _graceTicks;
+    /// <summary>The fastest the hand-fought character's dodges play (times their clip's own speed; setting "Fastest dodge speed").</summary>
+    public float DodgeSpeedCap { get; private set; } = 1.15f;
     long _poiseHitTick = long.MinValue / 2, _staggerGraceUntil = long.MinValue / 2;
     bool _clashCrush;
     float _crushScale;
@@ -552,6 +560,9 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
                     _attackPressTick = world.Tick;
                     _attackPaused = a.InPause;
                     _attackNew = true;
+                    // A swing already let go can't be held again (0.9.40, his report: spam clicks froze the running swing at its ready point over
+                    // and over and struck it from there): a press during it only asks for the next swing, which it holds if still pressed.
+                    if (!AttackHeld) _heldSwingSeq = -1;
                     AttackHeld = a.Held && _holdToReady;
                     Detail($"attack pressed, direction {Dir.Name(a.Direction)}{(AttackHeld ? " (held)" : "")}");
                     break;
@@ -573,6 +584,22 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
                         break;
                     }
                     LetGo(world.Tick, r.InPause);
+                    break;
+                case ManualBlock b when Is(b.Character) && world.Characters.Cold(Slot)?.Fighter is { CanBlock: false }:
+                    // Fists (or a weapon that cannot block): right click is a dodge press, aimed with W A S D as the dodge key's (0.9.40, his
+                    // rule: dodges are not held any more). Holding it does nothing more; letting go does nothing.
+                    if (b.Held && !_fistDodgeDown && !Dodging(world.Tick))
+                    {
+                        if (world.Tick < _dodgeReadyAt) Detail($"dodge: not yet ({_dodgeReadyAt - world.Tick} ticks of the dodge cooldown left)");
+                        else
+                        {
+                            _dodgeNew = true;
+                            _dodgePaused = b.InPause;
+                            DodgeAim = DodgeKeys;
+                        }
+                    }
+                    _fistDodgeDown = b.Held;
+                    if (BlockHeld) { _blockUp = true; BlockHeld = false; }   // (a guard raised before the weapon was put away)
                     break;
                 case ManualBlock b when Is(b.Character):
                     if (b.Held && !BlockHeld)
@@ -599,13 +626,17 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
                 case ManualMove m when Is(m.Character):
                     var d = m.Direction;
                     MoveIntent = float.IsFinite(d.X) && float.IsFinite(d.Y) && d.LengthSquared() > 1e-6f ? Vector2.Normalize(d) : Vector2.Zero;
+                    DodgeKeys = m.Keys;
                     break;
                 case ManualDodge g when Is(g.Character):
                     // One dodge at a time: a press during the last one's window is ignored.
-                    if (!Dodging(world.Tick))
+                    if (!Dodging(world.Tick) && world.Tick < _dodgeReadyAt)
+                        Detail($"dodge: not yet ({_dodgeReadyAt - world.Tick} ticks of the weapon dodge cooldown left)");
+                    else if (!Dodging(world.Tick))
                     {
                         _dodgeNew = true;
                         _dodgePaused = g.InPause;
+                        DodgeAim = g.Direction;
                     }
                     break;
                 case ManualTarget t when Is(t.Character):
@@ -741,7 +772,58 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
             }
             else if (_combos && s.AttackSeq == _hitSwingSeq)
                 Detail($"no combo: pressed {sinceHit} ticks after the hit{(AttackDir == _lastSwingAim ? " from the same side" : "")} (timing {_comboFromTicks} to {_comboToTicks})");
+
+            // A slip (fists): a left or right punch pressed within the slip window before an enemy's blow lands, from the other side than the
+            // blow (never into it), the attacker in front or at the side. A quick sidestep that way first (the dodge moving that way), the blow
+            // misses and its attacker staggers (ApplyBlowPrefix), then the punch is cut in (StartAttackPrefix waits for the step).
+            if (_slipTicks > 0 && fighting && !_attackPaused && _pendingLevel == 0 && s.AttackTech < 0 && !s.Down && now >= s.StunUntil
+                && AttackDir is Dir.Left or Dir.Right
+                && CombatPatches.Incoming(Combat, world, Slot, now) is { } slipped && slipped.Lands >= now && slipped.Lands - now <= _slipTicks
+                && slipped.Side is > 0 and < 6 && slipped.Side != AttackDir && InFront(world, slipped.Attacker)
+                && world.Characters.Cold(Slot) is { Fighter: { } slipper, Medical: { } slipMed } slipCold
+                && CombatPatches.DodgeTechnique(Combat, slipper, slipMed.Prone, (float)((tick * 0.6180339887) % 1.0), slipCold,
+                    DodgeWays.FromAim(AttackDir)) is { } step
+                && !DodgeWays.Into(DodgeWays.WayOf(Combat, slipCold, step.Technique), slipped.Side))
+            {
+                int full = CombatPatches.ClipTicks(Combat, world, Slot, slipCold, step.Technique, DodgeSpeedCap);
+                int shortest = Math.Max(2, (int)MathF.Round(SlipStepSeconds / Dt(world)));
+                s.ReactTech = step.Index;
+                // On when the blow lands (a dodge counts from a tenth of its clip): a press right before the blow joins the step a little in.
+                s.ReactStart = Math.Min(now, slipped.Lands - (int)MathF.Ceiling(HitOutcomes.DodgeFrom * full) - 1);
+                s.ReactTicks = full;
+                s.ReactCheckTick = now;
+                SlipStepUntil = Math.Min(Math.Max(now + shortest, slipped.Lands + 1), s.ReactStart + (long)(HitOutcomes.DodgeTo * full));
+                s.DefendReadyTick = Math.Max(s.DefendReadyTick, (int)SlipStepUntil);
+                _slipFrom = slipped.Attacker;
+                _slipSeq = slipped.Seq;
+                _slipStepTech = step.Index;
+                _slipStaggered = false;
+                AttackUntil = Math.Max(AttackUntil, SlipStepUntil + _bufferTicks);
+                Detail($"slip: stepping {DodgeWays.Name(DodgeWays.WayOf(Combat, slipCold, step.Technique))} with '{step.Technique.Name}' from a "
+                    + $"{Dir.Name(slipped.Side)} blow landing in {slipped.Lands - now} ticks; the punch follows at {SlipStepUntil - tick} ticks");
+            }
+
+            // No queued attacks (0.9.41, his rule: queueing is annoying and let combos be gamed): a press while the character's own swing is
+            // still going is refused, unless it is a combo (cut in above) or comes once the swing's last blow has struck and the lock after it is
+            // over (it cuts the recovery, as blocking or stepping does). Before or after a swing a press still waits the short attack buffer.
+            if (s.AttackTech >= 0 && _pendingLevel == 0 && !RecoveryCuttable(ref s, now))
+            {
+                AttackSeq = -1;
+                AttackUntil = -1;
+                AttackHeld = false;
+                Detail("attack refused: the swing is still going (no queued attacks)");
+            }
         }
+
+        // The slip's sidestep done: cut into the punch (blended as a side switch is).
+        if (_slipStepTech >= 0 && tick >= SlipStepUntil)
+        {
+            if (s.ReactTech == _slipStepTech) s.ReactTech = -1;
+            s.DefendReadyTick = Math.Min(s.DefendReadyTick, now);
+            _slipStepTech = -1;
+            _morphUntil = tick + _morphTicks;
+        }
+        if (_slipFrom >= 0 && tick > SlipStepUntil + 2) _slipFrom = _slipSeq = -1;
         else if (AttackSeq >= 0 && s.AttackSeq != AttackSeq)
         {
             // Used: a swing started. The combo it made is now the chain. Held down, it waits at the ready point (hold to ready).
@@ -1047,27 +1129,32 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
             var cold = world.Characters.Cold(Slot);
             if (committed || s.Down || now < s.StunUntil) Detail("dodge: not now (committed, staggered or down)");
             else if (cold?.Fighter is { } fighter && cold.Medical is { } medical
-                && CombatPatches.DodgeTechnique(Combat, fighter, medical.Prone, (float)((tick * 0.6180339887) % 1.0)) is { } dodge)
+                && CombatPatches.DodgeTechnique(Combat, fighter, medical.Prone, (float)((tick * 0.6180339887) % 1.0), cold, DodgeWays.FromAim(DodgeAim)) is { } dodge)
             {
                 DodgeTick = tick;
-                DodgeTicks = CombatPatches.ClipTicks(Combat, world, Slot, cold, dodge.Technique);
+                DodgeTicks = CombatPatches.ClipTicks(Combat, world, Slot, cold, dodge.Technique, DodgeSpeedCap);
                 DodgeShown = dodge.Index;
+                // With a weapon, the next dodge waits its cooldown after this one ends (Dodge skill: 1.5 s down to 0.5 s); fists chain freely.
+                _dodgeReadyAt = fighter.Unarmed ? long.MinValue / 2
+                    : tick + DodgeTicks + (long)MathF.Ceiling(DodgeCooldown(CombatPatches.Stat(cold, Meitou.Data.Gameplay.Bodies.StatsEnumerated.Dodge)) / Dt(world));
                 s.ReactTech = dodge.Index;
                 s.ReactStart = now;
                 s.ReactTicks = DodgeTicks;
                 s.ReactCheckTick = now;
                 s.DefendReadyTick = Math.Max(s.DefendReadyTick, now + DodgeTicks);
                 if (now < s.PauseUntil) s.PauseUntil = now;
-                Detail($"dodge: '{dodge.Technique.Name}' ({DodgeTicks} ticks)");
+                Detail($"dodge: '{dodge.Technique.Name}' {DodgeWays.Name(DodgeWays.WayOf(Combat, cold, dodge.Technique))} (key {Dir.Name(DodgeAim)}, {DodgeTicks} ticks)");
             }
             else Detail("dodge: no dodge move for this weapon");
         }
 
         // The dodge key pressed within the perfect-dodge window (the parry window: Defence, Martial Arts with fists) before a blow lands, its dodge
         // avoiding that blow: a perfect dodge, as with right click and fists ("Perfect dodge!", a riposte for the next swing). Once per dodge.
-        if (Dodging(tick) && DodgeTick != _perfectDodgeOf && !_dodgePaused && ParryOn && ParryTicks > 0 && s.ReactTech >= 0 && s.ReactTicks > 0
+        if (Dodging(tick) && DodgeTick != _perfectDodgeOf && !_dodgePaused && ParryOn && DodgePerfectTicks > 0 && s.ReactTech >= 0 && s.ReactTicks > 0
             && CombatPatches.IsDodge(Combat, s.ReactTech) && CombatPatches.Incoming(Combat, world, Slot, now) is { } dodged
-            && dodged.Lands >= DodgeTick && dodged.Lands - DodgeTick <= ParryTicks)
+            && dodged.Lands >= DodgeTick && dodged.Lands - DodgeTick <= DodgePerfectTicks
+            && !(world.Characters.Cold(Slot) is { } dodger && CombatPatches.Technique(Combat, s.ReactTech) is { } dodging
+                && DodgeWays.Into(DodgeWays.WayOf(Combat, dodger, dodging), dodged.Side)))   // a dodge into the blow is no perfect dodge
         {
             float at = (dodged.Lands - s.ReactStart) / (float)s.ReactTicks;
             if (at >= HitOutcomes.DodgeFrom && at <= HitOutcomes.DodgeTo)
@@ -1333,8 +1420,60 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
             : Meitou.Data.Gameplay.Bodies.StatsEnumerated.MeleeAttack);
         float dt = Dt(world);
         ParryTicks = (int)MathF.Round(SkillWindow(defence) / dt);   // with fists: the perfect dodge's window
+        DodgePerfectTicks = fists ? ParryTicks : ParryTicks / 2;   // the dodge key's perfect dodge: half the window with a weapon
         _chamberTicks = fists ? 0 : (int)MathF.Round(SkillWindow(attack) / dt);   // no chambering with fists
+        _slipTicks = fists && SlipOn ? (int)MathF.Round(SkillWindow(attack) / dt) : 0;   // fists slip instead (Martial Arts)
+        // The character's dodges sorted by where they move it, once per body, as soon as it is taken over (before any fight).
+        if (DodgeWays.Describe(Combat, cold, CombatPatches.Techniques(Combat)) is { } dodges) ManualCombatMod.Log(dodges);
         _counterTicks = (int)MathF.Round(1.5f / dt);
+    }
+
+    // ---- Slip counter (0.9.37, fists): a punch pressed into an enemy's blow from the other side sidesteps it, then punches. ----
+    public bool SlipOn { get; private set; }
+    /// <summary>The slip window (Martial Arts, as the chamber window from Attack for weapons); 0 without fists.</summary>
+    int _slipTicks;
+    /// <summary>The sidestep's end: the punch waits until then (StartAttackPrefix), and the step is cut into it.</summary>
+    public long SlipStepUntil { get; private set; } = long.MinValue / 2;
+    /// <summary>The enemy and swing being slipped (its blows are slipped: the attacker staggers once), and whether it staggered yet.</summary>
+    int _slipFrom = -1, _slipSeq = -1, _slipStepTech = -1;
+    bool _slipStaggered;
+    int _slips;
+    /// <summary>The shortest sidestep before the punch (seconds of its clip).</summary>
+    const float SlipStepSeconds = 0.25f;
+
+    /// <summary>Whether the own swing's last blow has struck and the lock after it is over (a press then cuts its recovery).</summary>
+    bool RecoveryCuttable(ref CombatSlot s, int now)
+    {
+        if (!_cutRecovery || s.AttackTech < 0 || s.NextBlow != 0 || s.AttackTicks <= 0 || CombatPatches.Technique(Combat, s.AttackTech) is not { } done)
+            return false;
+        int lastBlow = s.AttackStart + (int)MathF.Ceiling(done.StrikeProgress(Math.Max(1, done.Blows)) * s.AttackTicks);
+        return now >= lastBlow + _recoveryTicks;
+    }
+
+    /// <summary>Whether <paramref name="a"/> stands in front of the character or at its side (within the chamber arc of its heading).</summary>
+    bool InFront(World world, int a)
+    {
+        var prev = world.Characters.Previous;
+        if ((uint)a >= (uint)prev.Length || (uint)Slot >= (uint)prev.Length) return false;
+        var to = new Vector2(prev[a].Position.X - prev[Slot].Position.X, prev[a].Position.Z - prev[Slot].Position.Z);
+        var facing = new Vector2(MathF.Sin(prev[Slot].Yaw), MathF.Cos(prev[Slot].Yaw));   // as HitOutcomes.Behind reads the heading
+        return to.LengthSquared() <= 1e-4f || Vector2.Dot(Vector2.Normalize(to), facing) >= ChamberArcCos;
+    }
+
+    /// <summary>Whether a blow of <paramref name="attacker"/>'s swing <paramref name="seq"/> is being slipped now.</summary>
+    public bool SlipsFrom(int attacker, int seq, long tick) =>
+        _slipFrom >= 0 && attacker == _slipFrom && seq == _slipSeq && tick <= SlipStepUntil + 2;
+
+    /// <summary>A slipped blow reaches the character (its sidestep takes it out of the way): the attacker staggers, once per slip.</summary>
+    public void Slipped(World world, int attacker, int now)
+    {
+        if (_slipStaggered) return;
+        _slipStaggered = true;
+        _slips++;
+        CombatPatches.StaggerAttacker(Combat, world, attacker, now);
+        if (CounterSounds) world.PostSound("Impact", new CharacterId(Slot, Generation), "Impacts", "Parry");
+        ManualCombatMod.Notify("Slip!");
+        Detail($"SLIP: {world.Characters.Cold(attacker)?.Name}'s blow slipped, the attacker staggers (slips this world: {_slips})");
     }
 
     /// <summary>The tick the chambering swing ends: no stagger before it (a chamber that lands is not punished).</summary>
@@ -1578,6 +1717,38 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
     /// Block (or, with fists, the dodge) pressed within the parry window before a blow landing at <paramref name="lands"/>, not while paused: a
     /// parry with a weapon, a perfect dodge with fists. Always holds.
     /// </summary>
+    public bool IsPerfectDodgeKey(long lands) =>
+        ParryOn && DodgePerfectTicks > 0 && !_dodgePaused && DodgeTick != long.MinValue && DodgeTick <= lands && lands - DodgeTick <= DodgePerfectTicks;
+
+    /// <summary>
+    /// Whether the dodge key's dodge gets away from this blow (0.9.39, his rule: as a held block, it can fail on stats). A perfect dodge (the key
+    /// pressed within the perfect-dodge window) always does; otherwise Kenshi's dodge roll decides, beaten half as often (Block beaten chance).
+    /// One answer per blow, from the world seed and the blow (deterministic).
+    /// </summary>
+    public bool DodgeHolds(World world, int attacker, int seq, int blow, int lands)
+    {
+        if (IsPerfectDodgeKey(lands)) return true;
+        if (attacker == _dodgeRollAttacker && seq == _dodgeRollSeq && blow == _dodgeRollBlow) return _dodgeRollHolds;
+        float chance = CombatPatches.KenshiDodgeChance(Combat, world, Slot, attacker);
+        float beaten = chance < 0 ? 0 : Math.Clamp((100 - chance) / 100f * _beatenScale, 0, 1);
+        bool holds = beaten <= 0 || BlockRoll(world.Seed ^ 0x444F444745UL, attacker, seq, blow) >= beaten;
+        (_dodgeRollAttacker, _dodgeRollSeq, _dodgeRollBlow, _dodgeRollHolds) = (attacker, seq, blow, holds);
+        Detail($"dodge roll vs {world.Characters.Cold(attacker)?.Name}: Kenshi's dodge chance {chance:0}%, beaten chance {beaten * 100:0}% -> {(holds ? "holds" : "BEATEN")}");
+        return holds;
+    }
+
+    int _dodgeRollAttacker = -1, _dodgeRollSeq = -1, _dodgeRollBlow = -1;
+    bool _dodgeRollHolds;
+
+    /// <summary>The perfect-dodge window of the dodge key: the parry window with fists, half of it with a weapon (0.9.39, his choice).</summary>
+    public int DodgePerfectTicks { get; private set; }
+
+    /// <summary>With a weapon, the next dodge key's dodge waits until this tick (0.9.39: 1.5 s at Dodge 0 down to 0.5 s at Dodge 100 after a dodge ends).</summary>
+    long _dodgeReadyAt = long.MinValue / 2;
+
+    /// <summary>The weapon dodge cooldown, seconds, from the Dodge skill: 1.5 at 0, 0.5 at 100 and above.</summary>
+    public static float DodgeCooldown(float dodgeSkill) => 1.5f - Math.Clamp(dodgeSkill, 0, 100) / 100f;
+
     public bool IsPerfectPress(long lands) =>
         ParryOn && ParryTicks > 0 && !BlockPressPaused && BlockPressTick != long.MinValue && BlockPressTick <= lands && lands - BlockPressTick <= ParryTicks;
 
@@ -1791,6 +1962,12 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
         AttackUntil = -1;
         MoveIntent = Vector2.Zero;
         DodgeTick = long.MinValue;
+        SlipStepUntil = long.MinValue / 2;
+        _dodgeReadyAt = long.MinValue / 2;
+        _fistDodgeDown = false;
+        _dodgeRollAttacker = _dodgeRollSeq = _dodgeRollBlow = -1;
+        _slipFrom = _slipSeq = _slipStepTech = -1;
+        _slipStaggered = false;
         DodgeShown = -1;
         FeintLockUntil = long.MinValue;
         Attackers = 0;
@@ -1869,11 +2046,13 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
         ClashOn = settings.Clash;
         _clashTicks = Math.Max(1, (int)Math.Round(settings.ClashWindow / tick));
         ChamberOn = settings.Chamber;
+        SlipOn = settings.SlipCounter;
         ManualCrossbow = settings.ManualCrossbow;
         HyperArmorOn = settings.HyperArmor;
         _poiseScale = (float)Math.Clamp(settings.PoiseScale, 0, 3);
         _poiseRefillTicks = Math.Max(1, (int)Math.Round(settings.PoiseRefill / tick));
         _graceTicks = Math.Max(0, (int)Math.Round(settings.StaggerGrace / tick));
+        DodgeSpeedCap = (float)Math.Clamp(settings.DodgeSpeedCap, 1, 2);
         _armorSwingOnly = settings.ArmorSwingOnly;
         _clashCrush = settings.ClashCrush;
         _crushScale = (float)Math.Clamp(settings.CrushScale, 0, 4);
@@ -1913,6 +2092,19 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
         hasher.Add(BlockDownTick);
         hasher.Add(DodgeTick);
         hasher.Add(DodgeTicks);
+        hasher.Add(DodgeAim);
+        hasher.Add(DodgeKeys);
+        hasher.Add(_fistDodgeDown);
+        hasher.Add(_dodgeReadyAt);
+        hasher.Add(_dodgeRollAttacker);
+        hasher.Add(_dodgeRollSeq);
+        hasher.Add(_dodgeRollBlow);
+        hasher.Add(_dodgeRollHolds);
+        hasher.Add(SlipStepUntil);
+        hasher.Add(_slipFrom);
+        hasher.Add(_slipSeq);
+        hasher.Add(_slipStepTech);
+        hasher.Add(_slipStaggered);
         hasher.Add(DodgeShown);
         hasher.Add(_swinging);
         hasher.Add(_swingEndedTick);

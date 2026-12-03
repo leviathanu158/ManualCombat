@@ -76,10 +76,14 @@ public sealed record ManualBlock(CharacterId Character, bool Held, int Direction
 /// The way W A S D push the hand-fought character in its fight footwork: a flat world direction (X, Z), unit length, or zero to stand. Sent when
 /// it changes (keys, or the camera turning while a key is held).
 /// </summary>
-public sealed record ManualMove(CharacterId Character, System.Numerics.Vector2 Direction) : SimCommand;
+public sealed record ManualMove(CharacterId Character, System.Numerics.Vector2 Direction) : SimCommand
+{
+    /// <summary>The movement key held (A left, D right, W overhead, S thrust; none): which way a dodge goes (A left, D right, else back).</summary>
+    public int Keys { get; init; }
+}
 
-/// <summary>The dodge button.</summary>
-public sealed record ManualDodge(CharacterId Character) : SimCommand
+/// <summary>The dodge button, with the movement key held when it was pressed (directional dodges: A left, D right, else back).</summary>
+public sealed record ManualDodge(CharacterId Character, int Direction = Dir.None) : SimCommand
 {
     /// <summary>Pressed while the game was paused: a dodge, but no perfect dodge from it.</summary>
     public bool InPause { get; init; }

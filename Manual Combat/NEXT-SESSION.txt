@@ -2,7 +2,7 @@ MANUAL COMBAT - NOTES FOR THE NEXT SESSION (written 2026-11-22, end of a long se
 Read CLAUDE.md first (it is loaded automatically). This file adds where things stand and how to work.
 
 STATE
-- Installed: 0.9.35 (Kenshi\mods\ManualCombat). Meitou 0.25.1-nightly.20261201 (commit ed549bc; C:\KenshiRef\MeitouClient checked
+- Installed: 0.9.41 (Kenshi\mods\ManualCombat). Meitou 0.25.1-nightly.20261201 (commit ed549bc; C:\KenshiRef\MeitouClient checked
   out at it). build.ps1 $wantVersion = "0.25.1". 0.9.33 = the 0.24.3 fix, 0.9.34 = nearest attack, 0.9.35 = On at start (CLAUDE.md).
 - Last commit: 0.9.35 (see git log). Commit when he asks (git: "C:\Program Files\Git\cmd\git.exe",
   message via -F file; end with "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>").
@@ -31,6 +31,7 @@ FINDINGS 2026-11-24
   0.22.1 (would need every reflected name checked against tag v0.22.1; CLAUDE.md rule says gameVersion ">=0.22.2", his decision).
 
 OPEN / LATER
+- 0.9.36-0.9.41 (not committed; 0.9.41 = no queued attacks; 0.9.40 = fists right click taps a dodge, spam-click fix; 0.9.38 = dodges aimed with W A S D, 0.9.39 = dodge roll, weapon perfect window halved, weapon dodge cooldown): firmer flick aim, dodge speed cap, directional dodges, fist slip counter (CLAUDE.md). He tests by hand.
 - Workshop report (2026-11-25): "martial arts: sometimes damage but no animation plays" (not with swords). Not reproduced yet; he has not
   seen it. Started: technique clips always exist in the library (AnimationDefinition.FromTechnique), so suspects are the mod's timing
   changes on fist swings (Rescale for riposte/combo, cut recovery, held-swing freeze) or a clip name missing in the skeleton. Plan: fist
@@ -61,6 +62,8 @@ TEST TOOLS (copied into Manual Combat\ManualCombat\tools\test\; they find each o
   leave, move <forward|back|left|right|off>, report.
 - timed.ps1 -Mode block|attack|dodge -Before n: press n ticks before a blow lands. held.ps1, heldchamber.ps1, spam.ps1, walk.ps1,
   cut.ps1, animal.ps1, xbwalk.ps1, wasdattack.ps1 (starving bandit mob), aggro.ps1, fists.ps1: scenario tests from this session.
+  dodgedir.ps1 -Way into|away|back -Before n: directional dodge check. timed.ps1 -Mode mirrored: the fist slip counter.
+  New mctest (2026-12-02): Brecht (c:0.0, all 50) near -15014,4805, Doreisaiga on the hip, Vulture crossbow on the back.
 - bench.ps1 -Name x [-NoMod]: Meitou --play-bench on mctest (settle,idle,orbit,fight), hidden window. 0.9.30 vs mod off: identical
   (4.0 ms median, ~230-240 fps) - the mod costs no measurable frame time.
 - Give items by record id: crossbow 66290-Newwworld.mod --equip, bolts 96000-Newwworld.mod 20 (give the crossbow first).

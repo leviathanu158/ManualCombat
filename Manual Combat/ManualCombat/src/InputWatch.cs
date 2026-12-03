@@ -65,6 +65,8 @@ public static partial class InputWatch
     public static int AimNow => s_testAim != Dir.None ? s_testAim : ManualCombatMod.Settings.AimWith == ManualCombatSettings.AimKeys ? s_keyDir : s_mouseDir;
 
     static int s_keyDir, s_mouseDir;
+    /// <summary>The movement key last sent with the footwork (the held right click's dodge direction with fists).</summary>
+    static int s_keysSent;
     static Vector2 s_drift;
 
     static CharacterId s_controlled = CharacterId.None;
@@ -263,9 +265,10 @@ public static partial class InputWatch
     }
 
     /// <summary>
-    /// Mount & Blade's aim: the side of the last clear mouse movement, kept until the next. A movement of at least the sensitivity in one control
-    /// tick switches at once (a flick); slower movement adds up, fading, and switches once it is twice that. A side wins only when it is clearly
-    /// more than the other axis (1.3x), so a diagonal keeps the current side.
+    /// Mount & Blade's aim: the side of the last clear mouse movement, kept until the next (his request, 0.9.36: "concrete", small movements
+    /// keep the side). A movement of at least the sensitivity in one control tick switches (a flick); slower movement adds up, fading fast, and
+    /// switches only at three times that, so steady camera turns and small corrections keep the side. A side wins only when it is clearly more
+    /// than the other axis (1.6x), so a diagonal keeps the current side.
     /// </summary>
     static void TrackFlick(Vector2 delta)
     {
@@ -277,8 +280,8 @@ public static partial class InputWatch
             s_drift = Vector2.Zero;
             return;
         }
-        s_drift = s_drift * 0.5f + delta;
-        if (s_drift.Length() >= 2 * px && Side(s_drift) is { } slow)
+        s_drift = s_drift * 0.4f + delta;
+        if (s_drift.Length() >= 3 * px && Side(s_drift) is { } slow)
         {
             s_mouseDir = slow;
             s_drift = Vector2.Zero;
@@ -287,8 +290,8 @@ public static partial class InputWatch
         static int? Side(Vector2 v)
         {
             float ax = MathF.Abs(v.X), ay = MathF.Abs(v.Y);
-            if (ax >= 1.3f * ay) return v.X < 0 ? Dir.Left : Dir.Right;
-            if (ay >= 1.3f * ax) return v.Y < 0 ? Dir.Overhead : Dir.Thrust;   // pixels: y grows down
+            if (ax >= 1.6f * ay) return v.X < 0 ? Dir.Left : Dir.Right;
+            if (ay >= 1.6f * ax) return v.Y < 0 ? Dir.Overhead : Dir.Thrust;   // pixels: y grows down
             return null;
         }
     }
@@ -346,11 +349,13 @@ public static partial class InputWatch
 
         bool startStop = (want == Vector2.Zero) != (s_moveSent == Vector2.Zero);
         bool turned = want != Vector2.Zero && Vector2.Dot(want, s_moveSent) < 0.995f && s_controlTick - s_moveSentAt >= 3;
-        if (!startStop && !turned) return;
+        int keys = KeyDirection(a);
+        if (!startStop && !turned && keys == s_keysSent) return;
 
-        Send(new ManualMove(s_controlled, want) { Tick = s_ctx.Tick });
+        Send(new ManualMove(s_controlled, want) { Tick = s_ctx.Tick, Keys = keys });
         s_moveSent = want;
         s_moveSentAt = s_controlTick;
+        s_keysSent = keys;
     }
 
     /// <summary>
@@ -500,7 +505,8 @@ public static partial class InputWatch
     static void OnDodge(ModKeyContext k)
     {
         if (!Live) return;
-        k.Enqueue(new ManualDodge(s_controlled) { Tick = k.Tick, InPause = GamePaused });
+        // Directional dodges (0.9.38, his request): aimed with the movement keys, not the mouse flick: A left, D right, S or nothing back.
+        k.Enqueue(new ManualDodge(s_controlled, s_keyDir) { Tick = k.Tick, InPause = GamePaused });
     }
 
     static void OnTarget(ModKeyContext k)

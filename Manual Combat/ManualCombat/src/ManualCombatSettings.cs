@@ -21,9 +21,10 @@ public sealed class ManualCombatSettings
     public string AimWith { get; set; } = AimMouse;
 
     [Setting("Mouse flick sensitivity", Min = 2, Max = 40, Step = 1,
-        Hint = "How far (in pixels) the mouse must move in an instant for a new side. Lower switches on smaller flicks.",
+        Hint = "How far (in pixels) the mouse must move in an instant for a new side. Lower switches on smaller flicks; higher keeps the side "
+            + "through small camera movements.",
         VisibleWhen = nameof(AimingWithMouse))]
-    public int FlickPixels { get; set; } = 4;
+    public int FlickPixels { get; set; } = 12;
 
     /// <summary>For VisibleWhen: the flick setting shows only while aiming with the mouse.</summary>
     public bool AimingWithMouse => AimWith == AimMouse;
@@ -95,6 +96,11 @@ public sealed class ManualCombatSettings
     [Setting("Chambering", SubGroup = "Combos and counters",
         Hint = "Attack from the same side as an enemy's blow just before it lands on you and your swing turns it aside while it goes on (their blow misses).")]
     public bool Chamber { get; set; } = true;
+
+    [Setting("Slip counter (fists)", SubGroup = "Combos and counters",
+        Hint = "Fists can't chamber, so they slip: punch from the other side than an enemy's blow just before it lands (a left or right "
+            + "aim). You sidestep that way, the blow misses, the attacker is thrown off balance, and your punch follows.")]
+    public bool SlipCounter { get; set; } = true;
 
     // The chamber window comes from the character's Attack (Martial Arts with fists): ManualCombatSystem.SkillWindow.
 
@@ -375,4 +381,9 @@ public sealed class ManualCombatSettings
         Hint = "Kenshi rolls dice between two fighters for who may swing first. On: your press always gets its swing, "
             + "unless the enemy's swing at you is already on its way (then block!). Off: the dice decide, as in the game.")]
     public bool SkipInitiative { get; set; } = true;
+
+    [Setting("Fastest dodge speed", Min = 1, Max = 2, Step = 0.05, SubGroup = "Advanced",
+        Hint = "Some animation mods play dodges very fast (one makes the back dodge 1.5x), so the character seems to zip through enemies. "
+            + "Your character's dodges play no faster than this; slower ones are left as they are.")]
+    public double DodgeSpeedCap { get; set; } = 1.15;
 }

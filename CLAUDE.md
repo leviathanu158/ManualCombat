@@ -7,7 +7,7 @@ Full background is in `ManualCombat-handover.txt` (the original claude.ai handov
 ## Project
 - Mount & Blade style melee for **MeitouClient**, the open-source C#/.NET reimplementation of Kenshi (github.com/VlcekM/MeitouClient). It adds directional attacks aimed by mouse flick, hold-to-block, parries, feints, combos, clashing, chambering, hyper armor and manual crossbows.
 - Works together with PZA's "WASD & Controller Support" mod (github.com/PZA-Mods/PZAMeitouWASDController). Manual combat is active only while PZA's WASD is on.
-- License: GPLv3. Current version: **0.9.35**.
+- License: GPLv3. Current version: **0.9.41**.
 - Source: `Manual Combat\ManualCombat\` (src\*.cs, ManualCombat.csproj, meitou.json, build.bat/build.ps1, README.md).
 - Meitou reference source (read-only, outside this repo): `C:\KenshiRef\MeitouClient` (git checkout at the commit of the installed Meitou build).
 
@@ -205,6 +205,72 @@ PZA plans an API in his WASD mod and will patch Manual Combat to use it. It will
 - Cause: Kenshi techniques have skill ranges (min/max skill, compared with the RAW weapon skill in Meitou 0.24). With his mod list, below Katanas 15 there is no technique tagged right (= the player's LEFT, the mod mirrors L/R) and below 10 no thrust; hackers need 20 (left) and 25 (thrust). Not a bug.
 - His choice: **nearest attack**. ChooseAttackPrefix: when nothing of the aimed side fits the skill, NearestSkill finds the skill edge of that side's nearest technique (same weapon category, posture, enabled, chance > 0) and the pick is made as if the skill were there. Kenshi's normal pick otherwise.
 - Checked offline (scratchpad techdump tool: loads his merged data, runs TechniqueChooser.ChooseAttack): katana and cleaver get an attack on all four sides at skill 0 to 30. mod-check PASS on 0.24.3.
+
+## 0.9.36 (2026-12-02, martial arts feedback from a player + his requests; built, mod-check PASS, he tests by hand)
+- **Firmer attack direction** (his request: small movements must not change it): FlickPixels default 4 -> 12; slow movement adds up only to
+  3x the sensitivity (was 2x, fading faster: 0.4); a side must be 1.6x the other axis (was 1.3x). He had no saved FlickPixels.
+- **Fast "phasing" dodges**: not the mod. MCA Battle Fury.mod sets "Dodge back" anim speed mult 1.5 (others 1.03-1.15); with its root motion
+  the backstep takes ~0.75 s. New Advanced setting "Fastest dodge speed" (DodgeSpeedCap, default 1.15): the hand-fought character's dodges
+  are stretched to at most that (CombatPatches.CappedDodgeTicks: the dodge key's ClipTicks and the StartDefence postfix for Kenshi's own
+  dodges). Late dodges still join their clip at most 10% in (HitOutcomes.DodgeFrom), a small pop, unchanged.
+- **Planned next (his go, ideas agreed)**: directional dodges (aim a dodge with the flick: left/right/back; a dodge moving INTO the blow
+  fails; no dodge for that side -> the back dodge) and a slip counter for fists (strike into an incoming blow from the opposite side:
+  a quick sidestep, the first ~0.25 s of a side dodge, blended into the counter-attack; the attacker staggers).
+  FINDINGS: dodges carry NO direction tag (all "attack direction 1" = 1; Kenshi picks dodges ignoring the blow side). His list's dodges:
+  Dodge back, Fast dodge, Roll dodge (base, Great Anims), GROUNDED_Dodge Left 1/2, Right 1/2. Direction must come from each clip's root
+  motion (AnimationLengths.ForPerson(appearance).Root(clip, t), the same data Meitou moves the character by; CombatSystem._lengths),
+  measured for the character when it is bound (his rule: before any fight, never "after using each dodge once"). Offline only base
+  clips have root data ("Dodge back": (-3.7, -16.6) over 1.13 s); check the modded clips' root data in game first.
+
+## 0.9.37 (2026-12-02, his go; tested through the test channel, not by hand yet)
+- **Directional dodges** (DodgeWays.cs): each dodge sorted by its clip's root motion (AnimationLengths via CombatSystem._lengths, ForPerson),
+  measured when the character is bound (log "dodges: ..."; his rule: before any fight). With his list: GROUNDED Dodge Left 1/2 = left (+X),
+  Right 1/2 = right (-X), Dodge back / Roll / Fast dodge = back. LeftSign +1 verified. The aim picks the way (dodge key: ManualDodge now
+  carries AimNow; fists' held right click: BlockDir); no dodge that way -> back -> any. A dodge INTO the blow fails (DodgeWays.Into: left
+  into a blow from the left, right into the right, back from a thrust): ApplyBlow prefix (optional patch: missing -> rule off, mod runs)
+  drops the reaction so the blow lands; such a dodge is never a perfect dodge. Test: dodgedir.ps1 -Way into|away: into 2/2 hit, away 2/2
+  dodged (perfect).
+- **Slip counter** (fists, setting "Slip counter (fists)", Combos and counters): a left/right punch pressed within the slip window
+  (Martial Arts, the chamber window rule) before an enemy blow lands, from the other side than the blow, attacker in the chamber arc: a
+  sidestep that way (the dodge moving that way; ReactStart pulled in so it counts at the landing) for at least 0.25 s or until the blow has
+  landed, the attacker staggers once (ApplyBlow prefix -> CombatPatches.StaggerAttacker, "Slip!"), StartAttackPrefix holds the punch until
+  SlipStepUntil, then the step is cut and the punch morphs in (_morphUntil). Test: timed.ps1 -Mode mirrored: 3/3 slips (8, 5, 11 ticks
+  before), the punch followed each; same-side control: no slip, hit taken.
+
+## 0.9.38 (2026-12-02, his request: dodges aimed with W A S D, not the flick; built, mod-check PASS, he tests by hand)
+- Dodge key (Mouse 4): ManualDodge carries the movement key held (InputWatch.s_keyDir): A left, D right, S / W / none back.
+- Fists' held right click: the movement key held when the swing comes (ManualMove.Keys -> ManualCombatSystem.DodgeKeys, hashed).
+- The slip counter's sidestep still follows the punch's aim (the other side than the blow). Test channel: "move a|d|s|w" sets the keys,
+  "dodge <dir>" passes the direction as a key.
+
+## 0.9.39 (2026-12-02, his rules for dodges; tested through the test channel)
+- **The dodge key's dodge can fail on stats, as a held block** (fists and weapons alike): Kenshi's dodge chance (CombatPatches.
+  KenshiDodgeChance: DodgeRating = the Dodge stat slowed by load and legs, vs the attacker's attack skill, cap 95), beaten chance scaled by
+  Block beaten chance (0.5). A perfect dodge always works. Rolled in the ApplyBlow prefix (ManualCombatSystem.DodgeHolds, one answer per
+  blow, hashed); fists' held right click keeps its ChooseDefence roll; a slip's sidestep never rolls. Test: vs a maxed attacker (dodge
+  chance 0%, beaten 50%): holds, holds, holds, BEATEN (the blow landed).
+- **Perfect-dodge window of the dodge key**: full (the parry window, Martial Arts) with fists, half with a weapon (DodgePerfectTicks).
+- **Weapon dodge cooldown**: after a dodge-key dodge with a weapon ends, the next waits 1.5 s at Dodge 0 down to 0.5 s at Dodge 100
+  (DodgeCooldown, linear); fists chain freely. Test: a press 16 ticks early was refused ("not yet") and the blow landed.
+- Not chosen: a quick counter after any fist dodge (his pick was 2 and 4 plus the stats roll for everyone).
+
+## 0.9.40 (2026-12-02, his feedback; tested through the test channel)
+- **Fists: right click is a dodge press, not held** (his rule): with a fighter that cannot block, ManualBlock's press starts the dodge-key
+  dodge (aimed with the movement key held, DodgeKeys); holding does nothing more (_fistDodgeDown, one per press). The dodge rolls and
+  has the perfect window as the dodge key's. Verified: A + right click -> left dodge, held 2 s -> one dodge only; D -> right dodge.
+  (The HUD may still show the blue guard arrow while it is held: check by eye.)
+- **Spam clicks no longer mess up swings** (his report): a press during a swing already let go re-armed hold-to-ready on THAT swing
+  (_heldSwingSeq still its seq), freezing it at the ready point again and striking from there. A press now clears _heldSwingSeq unless the
+  button is still held, so it only asks for the next swing. Verified: 8 quick clicks -> no "readied swing strikes", each swing ran out.
+- Answered: side dodges avoid overhead blows (only left into a left blow, right into a right one, back from a thrust fail).
+
+## 0.9.41 (2026-12-02, his rule: no queued attacks; tested through the test channel)
+- A press while the character's own swing is still going is REFUSED (AttackSeq/AttackUntil cleared, "attack refused ... no queued
+  attacks"), unless it is a combo (another side within the combo timing after the swing hit) or the swing's last blow has struck and the
+  lock after it is over (RecoveryCuttable: it cuts the recovery). Before or after a swing a press still gets the short attack buffer.
+  Verified: 10 presses at 5-tick intervals -> refused mid-swing, the one after the last blow cut the recovery and swung; a right press
+  every tick after a left swing hit -> "combo: cut into a right swing 1 ticks after the hit".
+- Fists' right-click dodge works any time in a fight, as the dodge key (out of fights right click stays the game's command: his OK).
 
 ## Open / next
 - Tested 2026-11-20/21 through the test channel: blocks, parries, combos, clash and crush-through, chamber, hyper armor, dodge, crossbow (swap, reload, shot, steadying). He liked scenario tests and fuzzing via the test channel.

@@ -120,7 +120,8 @@ public static partial class InputWatch
                         "right" or "d" => side,
                         _ => Vector2.Zero,
                     };
-                    Send(new ManualMove(who, want) { Tick = tick });
+                    int keys = way switch { "forward" or "w" => Dir.Overhead, "back" or "s" => Dir.Thrust, "left" or "a" => Dir.Left, "right" or "d" => Dir.Right, _ => Dir.None };
+                    Send(new ManualMove(who, want) { Tick = tick, Keys = keys });
                     return "ok, move " + way;
                 }
                 case "reaim":
@@ -163,8 +164,11 @@ public static partial class InputWatch
                     return on ? "ok, block held " + Dir.Name(dir) : "ok, block let go";
                 }
                 case "dodge":
-                    Send(new ManualDodge(who) { Tick = tick });
-                    return "ok";
+                {
+                    int dir = a.Length > 1 ? Direction(a[1]) : AimNow;
+                    Send(new ManualDodge(who, dir) { Tick = tick });
+                    return "ok, dodge " + Dir.Name(dir);
+                }
                 case "target":
                     Send(new ManualTarget(who, CameraForward()) { Tick = tick });
                     return "ok";

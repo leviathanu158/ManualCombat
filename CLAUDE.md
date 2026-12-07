@@ -7,7 +7,7 @@ Full background is in `ManualCombat-handover.txt` (the original claude.ai handov
 ## Project
 - Mount & Blade style melee for **MeitouClient**, the open-source C#/.NET reimplementation of Kenshi (github.com/VlcekM/MeitouClient). It adds directional attacks aimed by mouse flick, hold-to-block, parries, feints, combos, clashing, chambering, hyper armor and manual crossbows.
 - Works together with PZA's "WASD & Controller Support" mod (github.com/PZA-Mods/PZAMeitouWASDController). Manual combat is active only while PZA's WASD is on.
-- License: GPLv3. Current version: **0.9.41**.
+- License: GPLv3. Current version: **0.9.42**.
 - Source: `Manual Combat\ManualCombat\` (src\*.cs, ManualCombat.csproj, meitou.json, build.bat/build.ps1, README.md).
 - Meitou reference source (read-only, outside this repo): `C:\KenshiRef\MeitouClient` (git checkout at the commit of the installed Meitou build).
 
@@ -33,9 +33,9 @@ Full background is in `ManualCombat-handover.txt` (the original claude.ai handov
 - All world changes go through SimCommands, and ALL mod state is hashed (IStateHashed), for determinism and future multiplayer.
 
 ## His PC
-- Meitou install: `C:\Kenshi_Meitou`. Current version: `versions\0.25.1-nightly.20261201\` (commit ed549bc9aac2182824f007b89012f23afcc5a869, since 2026-12-01; mod-check PASS with 0.9.35; 0.24.5 477e9c4 also installed; before: 0.24.3 d79fe27, 0.23.0 50673ec). Saves are now in `C:\Kenshi_Meitou\save` (launcher DataInInstallFolder; run mod-check from C:\Kenshi_Meitou). He made a new mctest there on 2026-12-02 (contents not checked yet; the old one is gone). The build's commit is stamped in MeitouClient.dll ("<version>+<sha>"); C:\KenshiRef\MeitouClient is checked out at it. He runs the Vulkan renderer.
+- Meitou install: `C:\Kenshi_Meitou`. Current version: `versions\0.27.1-nightly.20261207\` (commit 6187b299a11ef7d484013cdefc4a4d86e79efe92, since 2026-12-07; mod-check PASS with 0.9.42; also installed 0.26.2, 0.26.3-nightly.20261205.2/.20261206 (5e45899, PASS with 0.9.41); before: 0.25.1-nightly ed549bc; 0.24.5 477e9c4 also installed; before: 0.24.3 d79fe27, 0.23.0 50673ec). Saves are now in `C:\Kenshi_Meitou\save` (launcher DataInInstallFolder; run mod-check from C:\Kenshi_Meitou). He made a new mctest there on 2026-12-02 (contents not checked yet; the old one is gone). The build's commit is stamped in MeitouClient.dll ("<version>+<sha>"); C:\KenshiRef\MeitouClient is checked out at it. He runs the Vulkan renderer.
 - .NET SDK 11.0.100 (10.0.100 also installed).
-- Game log: `C:\Kenshi_Meitou\versions\0.25.1-nightly.20261201\log.txt` (next to the game exe; follows the version). Mod lines start with `mod       manualcombat:`, and a session starts at the last `manualcombat: ready`.
+- Game log: `C:\Kenshi_Meitou\versions\0.27.1-nightly.20261207\log.txt` (next to the game exe; follows the version). Mod lines start with `mod       manualcombat:`, and a session starts at the last `manualcombat: ready`.
 - Kenshi: `C:\Steam Games\steamapps\common\Kenshi`. The mod installs to `Kenshi\mods\ManualCombat`.
 - Workshop mods: `C:\Steam Games\steamapps\workshop\content\233860`. He runs a large mod list that includes the animation mods Great Anims Mod (2725549481), GROUNDED2 (3289699139) and More Combat Animation (1691422256). With his full list, every weapon swings from all four directions.
 - Launcher config: `%LOCALAPPDATA%\Meitou\launcher.json` (InstallFolder, KenshiPath). Saves: `C:\Kenshi_Meitou\save\` since 2026-12-02 (DataInInstallFolder; was %LOCALAPPDATA%\Meitou\save). The test save is `mctest`.
@@ -271,6 +271,12 @@ PZA plans an API in his WASD mod and will patch Manual Combat to use it. It will
   Verified: 10 presses at 5-tick intervals -> refused mid-swing, the one after the last blow cut the recovery and swung; a right press
   every tick after a left swing hit -> "combo: cut into a right swing 1 ticks after the hit".
 - Fists' right-click dodge works any time in a fight, as the dodge key (out of fights right click stays the game's command: his OK).
+
+## 0.9.42 (2026-12-07, Meitou 0.27.1-nightly.20261207 support check)
+- No code change: rebuilt against 0.27.1 (build.ps1 $wantVersion "0.27.1"; KenshiRef at 6187b29). Every reflected name exists; hooked
+  signatures unchanged except ApplyBlocked lost its unused "live" parameter (our postfix binds world/a/d/ac/now by name: fine). Meitou
+  now uses StrictMathF (exact cross-machine trig) in combat facing; the mod's own sim maths still uses MathF (fine on one PC; switch to
+  StrictMathF before multiplayer). mod-check PASS on 0.26.3-nightly.20261206 (0.9.41) and 0.27.1 (0.9.42), ApplyBlow patch applied.
 
 ## Open / next
 - Tested 2026-11-20/21 through the test channel: blocks, parries, combos, clash and crush-through, chamber, hyper armor, dodge, crossbow (swap, reload, shot, steadying). He liked scenario tests and fuzzing via the test channel.

@@ -79,6 +79,11 @@ public static partial class InputWatch
     static object? s_player;
     static MethodInfo? s_notice, s_selectedIds, s_overHud;
     static FieldInfo? s_session;
+    static MethodInfo? s_sessionGet;
+
+    /// <summary>The player interface's world session (a game of your own), or null.</summary>
+    static WorldSession? SessionOf(object? player) =>
+        player is null ? null : (s_session?.GetValue(player) ?? s_sessionGet?.Invoke(player, null)) as WorldSession;
     static PropertyInfo? s_menuWindow;
     static long s_lastNoticeAt;
     static string? s_lastNotice;
@@ -112,8 +117,10 @@ public static partial class InputWatch
             ?? throw new TypeLoadException("Meitou.Game.PlayerInterface");
         var steer = AccessTools.Method(playerType, "Steer", [typeof(bool)]) ?? throw new MissingMethodException("PlayerInterface.Steer");
         s_selectedIds = AccessTools.Method(playerType, "SelectedIds", Type.EmptyTypes) ?? throw new MissingMethodException("PlayerInterface.SelectedIds");
-        s_session = AccessTools.Field(playerType, "Session");
-        if (s_session is null || s_session.FieldType != typeof(WorldSession)) throw new MissingFieldException("PlayerInterface.Session");
+        // (A WorldSession field before Meitou 0.28; since then a property of the more general ClientSession, a WorldSession in a game of your own.)
+        s_session = AccessTools.Field(playerType, "Session") is { } sessionField && sessionField.FieldType == typeof(WorldSession) ? sessionField : null;
+        s_sessionGet = s_session is null ? AccessTools.PropertyGetter(playerType, "Session") : null;
+        if (s_session is null && s_sessionGet is null) throw new MissingFieldException("PlayerInterface.Session");
         h.Patch(steer, prefix: new HarmonyMethod(AccessTools.Method(typeof(InputWatch), nameof(SteerPrefix))));
         lines.Add("patched PlayerInterface.Steer (selection, camera, messages)");
 
@@ -323,11 +330,11 @@ public static partial class InputWatch
     static MethodInfo? s_project;
 
     /// <summary>The game is paused (a press now cannot be timed against the swings: no parry, chamber or combo from it).</summary>
-    static bool GamePaused => s_player is not null && s_session?.GetValue(s_player) is WorldSession session && session.Simulation.IsPaused;
+    static bool GamePaused => SessionOf(s_player) is { } session && session.Simulation.IsPaused;
 
     static Vector2 CameraForward()
     {
-        if (s_player is null || s_session?.GetValue(s_player) is not WorldSession session) return Vector2.Zero;
+        if (SessionOf(s_player) is not { } session) return Vector2.Zero;
         float yaw = session.Camera.Strategy.Yaw;
         return new Vector2(-MathF.Sin(yaw), -MathF.Cos(yaw));
     }
@@ -475,7 +482,7 @@ public static partial class InputWatch
     /// <summary>1 when <paramref name="button"/> is the game's Select button, 2 its Command button, else 0 (the player's bindings).</summary>
     static int FightRole(object player, MouseButton button)
     {
-        if (s_session?.GetValue(player) is not WorldSession session) return 0;
+        if (SessionOf(player) is not { } session) return 0;
         var b = Binding.Of(button);
         int role = session.Bindings.Get(InputAction.Select).Contains(b) ? 1 : session.Bindings.Get(InputAction.Command).Contains(b) ? 2 : 0;
         if ((int)button < s_roles.Length) s_roles[(int)button] = role;

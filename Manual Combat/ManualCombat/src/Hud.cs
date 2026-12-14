@@ -87,6 +87,8 @@ public static class Hud
     // frame; a postfix adds the locked-on target in red.
     static FieldInfo? s_loopHost, s_hostGpu, s_hoverKeys;
     static MethodInfo? s_drawKey;
+    /// <summary>Since Meitou 0.27: the host's character feed (GameHost.Characters), which holds DrawKey; null when DrawKey is the host's own.</summary>
+    static FieldInfo? s_hostCharacters;
     static readonly Vector4 TargetOutline = new(1f, 0.3f, 0.22f, 1f);
 
     static string PatchOutline(Harmony h, Type loop)
@@ -98,6 +100,13 @@ public static class Hud
         s_hostGpu = hostType is null ? null : AccessTools.Field(hostType, "Gpu");
         s_hoverKeys = s_hostGpu is null ? null : AccessTools.Field(s_hostGpu.FieldType, "HoverKeys");
         s_drawKey = hostType is null ? null : AccessTools.Method(hostType, "DrawKey", [typeof(Meitou.Simulation.CharacterId)]);
+        // (Meitou 0.27 moved DrawKey onto the host's character feed, GameHost.Characters.)
+        if (s_drawKey is null && hostType is not null && AccessTools.Field(hostType, "Characters") is { } feed
+            && AccessTools.Method(feed.FieldType, "DrawKey", [typeof(Meitou.Simulation.CharacterId)]) is { } feedKey && feedKey.ReturnType == typeof(long))
+        {
+            s_hostCharacters = feed;
+            s_drawKey = feedKey;
+        }
         if (outline is null || s_loopHost is null || s_hostGpu is null || s_hoverKeys is null || s_drawKey is null
             || s_hoverKeys.FieldType != typeof(IReadOnlyList<(long, Vector4)>))
             return "target outline unavailable in this Meitou version";
@@ -114,7 +123,9 @@ public static class Hud
             var host = s_loopHost!.GetValue(__instance);
             var gpu = host is null ? null : s_hostGpu!.GetValue(host);
             if (gpu is null || s_hoverKeys!.GetValue(gpu) is not IReadOnlyList<(long, Vector4)> keys) return;
-            long key = (long)s_drawKey!.Invoke(host, [target])!;
+            object? keyOwner = s_hostCharacters is null ? host : s_hostCharacters.GetValue(host);
+            if (keyOwner is null) return;
+            long key = (long)s_drawKey!.Invoke(keyOwner, [target])!;
             var list = new List<(long, Vector4)>(keys.Count + 1);
             foreach (var k in keys) if (k.Item1 != key) list.Add(k);
             list.Add((key, TargetOutline));

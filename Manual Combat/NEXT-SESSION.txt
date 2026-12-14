@@ -2,7 +2,7 @@ MANUAL COMBAT - NOTES FOR THE NEXT SESSION (written 2026-11-22, end of a long se
 Read CLAUDE.md first (it is loaded automatically). This file adds where things stand and how to work.
 
 STATE
-- Installed: 0.9.42 (Kenshi\mods\ManualCombat). Meitou 0.25.1-nightly.20261201 (commit ed549bc; C:\KenshiRef\MeitouClient checked
+- Installed: 0.9.43 (Kenshi\mods\ManualCombat). Meitou 0.25.1-nightly.20261201 (commit ed549bc; C:\KenshiRef\MeitouClient checked
   out at it). build.ps1 $wantVersion = "0.25.1". 0.9.33 = the 0.24.3 fix, 0.9.34 = nearest attack, 0.9.35 = On at start (CLAUDE.md).
 - Last commit: 0.9.35 (see git log). Commit when he asks (git: "C:\Program Files\Git\cmd\git.exe",
   message via -F file; end with "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>").

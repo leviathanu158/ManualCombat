@@ -239,10 +239,12 @@ public static class CombatPatches
             h.Patch(s_steer, postfix: Hook(nameof(SteerPostfix)));
             lines.Add("patched PursuitSystem.Steer (footwork with the crossbow out)");
             // Optional (only a look): without it the crossbow footwork slides the character in its aim pose.
+            // (Meitou 0.27 added the clip's play rate to the answer: both shapes are patched.)
             if (AccessTools.Method(typeof(Meitou.Simulation.Movement.AnimationSystem), "TechniqueOf") is { } techniqueOf
-                && techniqueOf.ReturnType == typeof(ValueTuple<int, float>) && techniqueOf.GetParameters().Any(p => p.Name == "id"))
+                && (techniqueOf.ReturnType == typeof(ValueTuple<int, float>) || techniqueOf.ReturnType == typeof(ValueTuple<int, float, float>))
+                && techniqueOf.GetParameters().Any(p => p.Name == "id"))
             {
-                h.Patch(techniqueOf, postfix: Hook(nameof(TechniqueOfPostfix)));
+                h.Patch(techniqueOf, postfix: Hook(techniqueOf.ReturnType == typeof(ValueTuple<int, float>) ? nameof(TechniqueOfPostfix) : nameof(TechniqueOfPostfix3)));
                 if (AccessTools.Method(typeof(Meitou.Simulation.Movement.AnimationSystem), "BlendStep") is { } blend && blend.ReturnType == typeof(float)
                     && blend.GetParameters() is { Length: > 0 } bp && bp[0].Name == "d")
                 {
@@ -454,6 +456,29 @@ public static class CombatPatches
     static void TechniqueOfPostfix(Meitou.Simulation.Movement.AnimationSystem __instance, World world, Meitou.Simulation.CharacterId id,
         ref ValueTuple<int, float> __result)
     {
+        int tech = __result.Item1;
+        float progress = __result.Item2;
+        if (TechniqueOfChange(__instance, world, id, ref tech, ref progress)) __result = (tech, progress);
+    }
+
+    /// <summary>Meitou 0.27 and later: the answer carries the clip's play rate, kept for Meitou's own clip and 1 for one the mod puts in.</summary>
+    static void TechniqueOfPostfix3(Meitou.Simulation.Movement.AnimationSystem __instance, World world, Meitou.Simulation.CharacterId id,
+        ref ValueTuple<int, float, float> __result)
+    {
+        int tech = __result.Item1;
+        float progress = __result.Item2;
+        if (!TechniqueOfChange(__instance, world, id, ref tech, ref progress)) return;
+        // An upper-body copy of the same clip plays at the same speed; any other clip (the out-of-fight reload, nothing) at 1.
+        bool sameClip = tech >= 0 && __result.Item1 >= 0 && UpperBody.CopyOf(__instance.Library, __result.Item1) == tech;
+        __result = (tech, progress, sameClip ? __result.Item3 : 1);
+    }
+
+    /// <summary>What the mod plays instead of Meitou's technique or crossbow pose for the hand-fought character; true when it changes it.</summary>
+    static bool TechniqueOfChange(Meitou.Simulation.Movement.AnimationSystem __instance, World world, Meitou.Simulation.CharacterId id,
+        ref int tech, ref float progress)
+    {
+        var __result = (tech, progress);
+        bool changed = false;
         try
         {
             var morph = ManualCombatSystem.For(world);
@@ -465,37 +490,46 @@ public static class CombatPatches
             if (__result.Item1 < 0)
             {
                 var me = ManualCombatSystem.For(world);
-                if (me is null || me.OutOfFightReload < 0 || !me.Controls(world, id.Slot)) return;
+                if (me is null || me.OutOfFightReload < 0 || !me.Controls(world, id.Slot)) return false;
                 int clip = ReloadClip(__instance.Library, world.Characters.Cold(id.Slot)?.Fighter?.Crossbow?.Data.ReloadAnimId);
-                if (clip < 0) return;
+                if (clip < 0) return false;
                 int walking = me.MoveIntent != Vector2.Zero ? UpperBody.CopyOf(__instance.Library, clip) : -1;
                 __result = (walking >= 0 ? walking : clip, me.OutOfFightReload);
-                return;
+                changed = true;
+                return Done(ref tech, ref progress);
             }
             var mc = ManualCombatSystem.For(world);
-            if (mc is null || !mc.Footwork || mc.MoveIntent == Vector2.Zero || !mc.Controls(world, id.Slot)) return;
+            if (mc is null || !mc.Footwork || mc.MoveIntent == Vector2.Zero || !mc.Controls(world, id.Slot)) return false;
 
             // Walking while holding a swing (UpperBody): the swing's upper-body copy, at the same point, over the legs' walk.
             if (mc.UpperSwing)
             {
                 int copy = UpperBody.CopyOf(__instance.Library, __result.Item1);
-                if (copy >= 0) __result = (copy, __result.Item2);
-                return;
+                if (copy >= 0) { __result = (copy, __result.Item2); changed = true; }
+                return Done(ref tech, ref progress);
             }
 
             var read = s_read(mc.Combat);
-            if ((uint)id.Slot >= (uint)read.Length) return;
+            if ((uint)id.Slot >= (uint)read.Length) return false;
             ref readonly var s = ref read[id.Slot];
-            if (!s.Ranged || s.AttackTech >= 0 || s.ReactTech >= 0) return;   // only the aim or reload pose, never a swing, block or dodge
+            if (!s.Ranged || s.AttackTech >= 0 || s.ReactTech >= 0) return false;   // only the aim or reload pose, never a swing, block or dodge
             // The pose's upper-body copy over the legs' walk (UpperBody); a pose already on the upper body stays; with neither, the pose is left out.
             int pose = UpperBody.CopyOf(__instance.Library, __result.Item1);
-            if (pose >= 0) __result = (pose, __result.Item2);
+            if (pose >= 0) { __result = (pose, __result.Item2); changed = true; }
             else if ((uint)__result.Item1 >= (uint)__instance.Library.Definitions.Count
-                || __instance.Library.Definitions[__result.Item1].Area == Meitou.Data.Gameplay.AnimationArea.All) __result = (-1, 0);
+                || __instance.Library.Definitions[__result.Item1].Area == Meitou.Data.Gameplay.AnimationArea.All) { __result = (-1, 0); changed = true; }
+            return Done(ref tech, ref progress);
         }
         catch (Exception e)
         {
             ManualCombatMod.LogException("AnimationSystem.TechniqueOf postfix", e);
+            return false;
+        }
+
+        bool Done(ref int t, ref float p)
+        {
+            if (changed) (t, p) = __result;
+            return changed;
         }
     }
 

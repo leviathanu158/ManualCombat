@@ -3,7 +3,7 @@
 // and the in-fight clicks. Nothing here touches the world: it only queues commands.
 //
 //  * The hand-fought character is the first selected one (the one PZA's WASD mod steers), followed as the selection changes, while manual combat
-//    is on (O turns it off and on).
+//    is on (N turns it off and on; O until 0.9.44).
 //  * In a fight, the game's Select button (left click) attacks and its Command button (right click) blocks: a prefix on PlayerInterface.MouseDown
 //    takes a world click with either button and turns it into the attack or the block, so the game's own click (select, order) does not happen;
 //    the release in MouseUp ends the block. They follow the player's own Select and Command bindings (Controls page), and the attack and block
@@ -53,7 +53,7 @@ public static partial class InputWatch
         }
     }
 
-    /// <summary>Manual combat is on (O) and WASD movement is on.</summary>
+    /// <summary>Manual combat is on (N) and WASD movement is on.</summary>
     public static bool Active => Enabled && WasdOn;
     /// <summary>The pointer at the last control tick (window pixels): where the arrows are drawn.</summary>
     public static Vector2 Pointer { get; private set; }
@@ -100,9 +100,13 @@ public static partial class InputWatch
         s_dodge = c.AddKeyAction("fight-dodge", "Dodge (out of fights: hold to reload)", OnDodge, MouseButton.Button4);
         c.AddKeyAction("fight-target", "Switch target", OnTarget, MouseButton.Button5);
         c.AddKeyAction("fight-leave", "Leave the fight", OnLeave, Key.U);
-        c.AddKeyAction("fight-swap", "Swap crossbow / melee", OnSwap, Key.X);
+        // Shift+X by default (0.9.44, his choice): Meitou 0.29 binds X to its attack-move order, and a mod's default key a game action holds
+        // is left out at start. Chords exist since Meitou 0.23; on an older one the swap falls back to plain X.
+        c.AddKeyAction("fight-swap", "Swap crossbow / melee", OnSwap, SwapDefault());
         s_reload = c.AddKeyAction("fight-reload", "Reload crossbow (hold)", OnReload);
-        c.AddKeyAction("manual-toggle", "Manual combat on/off", OnToggle, Key.O);
+        // N by default (0.9.44): Meitou 0.29 binds O to its multiplayer Players window, and a mod's default key a game action holds is left
+        // out at start, so O left the toggle with no key. A player's own saved key for it still wins.
+        c.AddKeyAction("manual-toggle", "Manual combat on/off", OnToggle, Key.N);
     }
 
     public static List<string> Patch(Harmony h)
@@ -541,6 +545,16 @@ public static partial class InputWatch
         s_blockByMouse = false;
         k.Enqueue(new ManualLeave(s_controlled) { Tick = k.Tick });
     }
+
+    /// <summary>The swap's default key: Shift+X, or plain X on a Meitou without key chords (before 0.23).</summary>
+    static Binding SwapDefault()
+    {
+        try { return ShiftX(); }
+        catch (MissingMethodException) { return Key.X; }
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static Binding ShiftX() => Binding.Of(Key.X).With(KeyModifiers.Shift);
 
     static void OnToggle(ModKeyContext k)
     {

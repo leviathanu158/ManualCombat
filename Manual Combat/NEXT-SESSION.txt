@@ -2,9 +2,10 @@ MANUAL COMBAT - NOTES FOR THE NEXT SESSION (written 2026-11-22, end of a long se
 Read CLAUDE.md first (it is loaded automatically). This file adds where things stand and how to work.
 
 STATE
-- Installed: 0.9.43 (Kenshi\mods\ManualCombat). Meitou 0.25.1-nightly.20261201 (commit ed549bc; C:\KenshiRef\MeitouClient checked
-  out at it). build.ps1 $wantVersion = "0.25.1". 0.9.33 = the 0.24.3 fix, 0.9.34 = nearest attack, 0.9.35 = On at start (CLAUDE.md).
-- Last commit: 0.9.35 (see git log). Commit when he asks (git: "C:\Program Files\Git\cmd\git.exe",
+- Installed: 0.9.45 (Kenshi\mods\ManualCombat), for Meitou 0.49.1 (commit e38ef65; C:\KenshiRef\MeitouClient checked out at it).
+  build.ps1 $wantVersion = "0.49.1". 0.9.44 (N / Shift+X keys) and 0.9.45 (0.49 fix) are committed and pushed (2026-12-25). The
+  Workshop has 0.9.43. Test with tools\test\fight.py (see CLAUDE.md Testing); the .ps1 agent scripts no longer work on 0.4x. 0.9.33 = the 0.24.3 fix, 0.9.34 = nearest attack, 0.9.35 = On at start (CLAUDE.md).
+- Last commit: see git log. Commit when he asks (git: "C:\Program Files\Git\cmd\git.exe",
   message via -F file; end with "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>").
 - 2026-12-02: installed 0.9.35 (On at start setting, a player's request), built against Meitou 0.25.1-nightly.20261201
   (ed549bc; KenshiRef checked out at it; build.ps1 $wantVersion "0.25.1"); mod-check PASS. 0.24.5 is installed too (0.24.4 is gone).

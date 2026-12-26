@@ -10,7 +10,7 @@
 //   attack [direction]                 a left click (a swing; with the crossbow out, a shot along the crosshair)
 //   attack hold [direction] | release  left click held down (hold to ready) / let go
 //   block on [direction] | block off   right click held / let go
-//   dodge | target | swap | leave     Mouse 4, Mouse 5, X, U
+//   dodge | target | swap | leave     Mouse 4, Mouse 5, Shift+X, U
 //   reload [on] | reload off           the crossbow reload held / let go (left click on an empty crossbow, Mouse 4 out of fights)
 //   report                             the manual combat state, one line
 // Presses from the channel count as live even while the game is paused, so a test can pause and step the game tick by tick (`step <n>` in the agent
@@ -100,7 +100,7 @@ public static partial class InputWatch
                 s_testAim = a.Length > 1 ? Direction(a[1]) : Dir.None;
                 return "ok, aim " + Dir.Name(s_testAim);
             }
-            if (!Active) return "refused: manual combat is not active (WASD off, or turned off with O)";
+            if (!Active) return "refused: manual combat is not active (WASD off, or turned off with N)";
             if (s_controlled.IsNone) return "refused: no character under manual combat (select one)";
             var who = s_controlled;
             long tick = s_ctx.Tick;

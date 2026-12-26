@@ -46,13 +46,15 @@ public static class UpperBody
         // library (its definition list, in place, at the end) as the animation system is made, before any character has animated in that world.
         var system = AccessTools.Constructor(typeof(Meitou.Simulation.Movement.AnimationSystem),
             [typeof(AnimationLibrary), typeof(AnimationLengths), typeof(float), typeof(Meitou.Simulation.Combat.CombatSystem)]);
-        var find = AccessTools.Method(typeof(AnimationMask), nameof(AnimationMask.Find), [typeof(GameDatabase), typeof(string)]);
+        // Newer Meitou versions look a mask up by the record's id too; the older lookup only passes on to that one, which the rigs call themselves.
+        var byId = AccessTools.Method(typeof(AnimationMask), nameof(AnimationMask.Find), [typeof(GameDatabase), typeof(string), typeof(string)]);
+        var find = byId ?? AccessTools.Method(typeof(AnimationMask), nameof(AnimationMask.Find), [typeof(GameDatabase), typeof(string)]);
         var all = AccessTools.Field(typeof(AnimationLibrary), "_all");
         if (system is null || find is null || find.ReturnType != typeof(AnimationMask) || all?.FieldType != typeof(List<AnimationDefinition>))
             return "walking while holding a swing unavailable in this Meitou version (AnimationSystem / AnimationLibrary / AnimationMask.Find changed)";
         s_all = AccessTools.FieldRefAccess<AnimationLibrary, List<AnimationDefinition>>(all);
         h.Patch(system, prefix: new HarmonyMethod(AccessTools.Method(typeof(UpperBody), nameof(SystemPrefix))));
-        h.Patch(find, prefix: new HarmonyMethod(AccessTools.Method(typeof(UpperBody), nameof(FindPrefix))));
+        h.Patch(find, prefix: new HarmonyMethod(AccessTools.Method(typeof(UpperBody), byId is null ? nameof(FindPrefix) : nameof(FindByIdPrefix))));
         string hands = PatchHands(h);
         return "patched AnimationSystem and AnimationMask.Find (upper-body swings: walking while holding a swing); " + hands;
     }
@@ -134,16 +136,37 @@ public static class UpperBody
     public static int CopyOf(AnimationLibrary library, int index) =>
         s_copies.TryGetValue(library, out var map) && (uint)index < (uint)map.Length ? map[index] : -1;
 
+    /// <summary><see cref="FindPrefix"/> for the lookup by name and record id (a copy's id is the original's with the suffix).</summary>
+    static bool FindByIdPrefix(GameDatabase? db, string name, string? recordId, ref AnimationMask __result)
+    {
+        if (name is null || !name.EndsWith(Suffix, StringComparison.Ordinal)) return true;
+        try
+        {
+            string? id = recordId is not null && recordId.EndsWith(Suffix, StringComparison.Ordinal) ? recordId[..^Suffix.Length] : recordId;
+            __result = OnUpperBody(AnimationMask.Find(db, name[..^Suffix.Length], id), name);
+            return false;
+        }
+        catch (Exception e)
+        {
+            ManualCombatMod.LogException("AnimationMask.Find prefix (upper-body swings)", e);
+            return true;
+        }
+    }
+
+    static AnimationMask OnUpperBody(AnimationMask original, string name)
+    {
+        var deleted = new HashSet<string>(original.DeletedBones, StringComparer.Ordinal);
+        deleted.UnionWith(BelowWaist);
+        return original with { RecordName = name, Layer = "upper", DeletedBones = deleted, Relocates = false };
+    }
+
     /// <summary>A copy's track mask: the original's, on the upper body, with the below-waist bones deleted and no root motion.</summary>
     static bool FindPrefix(GameDatabase? db, string name, ref AnimationMask __result)
     {
         if (name is null || !name.EndsWith(Suffix, StringComparison.Ordinal)) return true;
         try
         {
-            var original = AnimationMask.Find(db, name[..^Suffix.Length]);
-            var deleted = new HashSet<string>(original.DeletedBones, StringComparer.Ordinal);
-            deleted.UnionWith(BelowWaist);
-            __result = original with { RecordName = name, Layer = "upper", DeletedBones = deleted, Relocates = false };
+            __result = OnUpperBody(AnimationMask.Find(db, name[..^Suffix.Length]), name);
             return false;
         }
         catch (Exception e)

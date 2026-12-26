@@ -351,7 +351,7 @@ public static class Hud
     }
 
     const string HintText = "Fight mode: W A S D step   U leaves the fight";
-    const string RangedHintText = "Crossbow: left click fires   hold left click to reload   hold right click steadies   X: melee";
+    const string RangedHintText = "Crossbow: left click fires   hold left click to reload   hold right click steadies   Shift+X: melee";
     static readonly Vector4 HintInk = new(0.86f, 0.82f, 0.72f, 0.85f);
 
     /// <summary>The fight-mode hint: small, right-aligned at the top right, under PZA's WASD window and its tiny button.</summary>

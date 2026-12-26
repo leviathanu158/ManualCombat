@@ -1,4 +1,4 @@
-# Manual Combat for Meitou (v0.9.43)
+# Manual Combat for Meitou (v0.9.45)
 
 Fight with your own hands, Mount & Blade style. Built for Meitou **0.22.2-nightly.20261121**. **Needs PZA's WASD & Controller Support**: manual combat is only on while its WASD movement is on (with WASD off, or without PZA's mod, your characters fight the normal Kenshi way).
 
@@ -21,11 +21,11 @@ Manual combat follows your **first selected character** (the one PZA's mod steer
 | **Mouse button 4** | **Dodge**, any time in a fight, swing coming or not, the way of the movement key you hold (see *Dodging*). Out of a fight: **hold to reload** your crossbow. |
 | **Mouse button 5** | **Switch target** to the enemy nearest where the camera points. |
 | **W A S D** | **Step** around your enemy while facing it. |
-| **X** | **Swap** between your crossbow and your melee weapon. |
+| **Shift + X** | **Swap** between your crossbow and your melee weapon (plain X before v0.9.45: Meitou 0.29 uses X for attack-move). |
 | *(unbound)* | **Reload crossbow**, hold (in a fight, holding left click on an empty crossbow reloads too). |
 | **Alt + right click** | **Use things in a fight**: does what a plain right click does out of a fight (open, loot, talk, trade, give orders at the crosshair). Your character still gets hit while it does them. Alt + left click is the game's own too. |
 | **U** | **Leave the fight**: your character drops the fight and you get normal clicks back, so you can run. |
-| **O** | Manual combat off/on. |
+| **N** | Manual combat off/on (O before v0.9.45: Meitou 0.29 uses O for its Players window). |
 
 Left and right click are the game's own *Select* and *Command* buttons, so they follow whatever those are bound to. Everything else is under **Settings > Controls**, where you can also bind attack and block to extra keys.
 
@@ -113,7 +113,7 @@ When your weapon has no swing at all from the side you aim, it swings from anoth
 
 ## Crossbows
 
-With your crossbow out in a fight a reticle shows: a dot at the crosshair and a ring for how far a bolt may stray, from your character's Crossbows and Perception skills (the **Spread** setting scales it). **Left click fires** at what is under the crosshair (the first body or the ground along it), so the reticle is right at any range, close up too. **Hold right click to steady** the aim: the ring draws in. **X** swaps to your melee weapon and back. The enemy nearest the crosshair counts as your target: when they are beyond your crossbow's range you get "Out of range". While you hold the crossbow out, an enemy closing in no longer makes your character put it away.
+With your crossbow out in a fight a reticle shows: a dot at the crosshair and a ring for how far a bolt may stray, from your character's Crossbows and Perception skills (the **Spread** setting scales it). **Left click fires** at what is under the crosshair (the first body or the ground along it), so the reticle is right at any range, close up too. **Hold right click to steady** the aim: the ring draws in. **Shift + X** swaps to your melee weapon and back. The enemy nearest the crosshair counts as your target: when they are beyond your crossbow's range you get "Out of range". While you hold the crossbow out, an enemy closing in no longer makes your character put it away.
 
 **Reloading is held and done standing still.** Hold left click on the empty crossbow in a fight, or **Mouse 4** out of a fight (or a "Reload crossbow" key you bind), and stand still: it takes Kenshi's reload time. Let go or step with W A S D and the reload stops: if it got **a third of the way**, that much is kept and the next hold goes on from there; less is lost. A reload carries over between fights and outside them. No reload animation plays out of a fight.
 

@@ -139,7 +139,8 @@ public static class CombatPatches
         s_stagger = Need(AccessTools.Method(cs, "Stagger"), "CombatSystem.Stagger", missing);
         s_chooseAttack = Need(AccessTools.Method(typeof(TechniqueChooser), "ChooseAttack"), "TechniqueChooser.ChooseAttack", missing);
         s_fits = Need(AccessTools.Method(typeof(TechniqueChooser), "Fits", [typeof(CombatTechnique), typeof(int)]), "TechniqueChooser.Fits", missing);
-        s_dodgeRating = Need(AccessTools.Method(cs, "DodgeRating", [typeof(CharacterCold), typeof(bool)]), "CombatSystem.DodgeRating", missing);
+        s_dodgeRating = Need(AccessTools.Method(cs, "DodgeRating", [typeof(CharacterCold), typeof(bool)])
+            ?? AccessTools.Method(cs, "DodgeRating", [typeof(CharacterCold), typeof(bool), typeof(bool)]), "CombatSystem.DodgeRating", missing);   // 0.49: + trained
         s_indoorsMod = Need(AccessTools.Method(cs, "IndoorsMod", [typeof(World), typeof(int), typeof(Fighter)]), "CombatSystem.IndoorsMod", missing);
         s_guarding = Need(AccessTools.Method(cs, "Guarding", [typeof(CharacterCold)]), "CombatSystem.Guarding", missing);
         s_combatConstants = Need(AccessTools.Field(cs, "_combat"), "CombatSystem._combat", missing);
@@ -181,13 +182,21 @@ public static class CombatPatches
         if (s_stagger is not null && s_stagger.GetParameters().Length != 8) missing.Add("CombatSystem.Stagger with 8 parameters");
         if (s_ticks is not null && s_ticks.GetParameters().Length != 4) missing.Add("CombatSystem.Ticks with 4 parameters");
         if (s_playRate is not null && s_playRate.GetParameters().Length != 5) missing.Add("CombatSystem.PlayRate with 5 parameters");
+        TurnRules.Find(missing);
         if (missing.Count == 0)
         {
             // The ones called every tick as direct calls (a reflected Invoke builds an argument array and boxes each value on every call).
             try
             {
                 s_effFn = AccessTools.MethodDelegate<Func<CharacterCold, Meitou.Data.Gameplay.Bodies.StatsEnumerated, float>>(s_eff);
-                s_dodgeRatingFn = AccessTools.MethodDelegate<Func<CharacterCold, bool, float>>(s_dodgeRating);
+                if (s_dodgeRating.GetParameters().Length == 2)
+                    s_dodgeRatingFn = AccessTools.MethodDelegate<Func<CharacterCold, bool, float>>(s_dodgeRating);
+                else
+                {
+                    // Since 0.49 with "trained" (the bare stat, for experience only): the dodge roll itself passes false.
+                    var rating = AccessTools.MethodDelegate<Func<CharacterCold, bool, bool, float>>(s_dodgeRating);
+                    s_dodgeRatingFn = (c, guard) => rating(c, guard, false);
+                }
                 s_guardingFn = AccessTools.MethodDelegate<Func<CharacterCold, bool>>(s_guarding);
                 s_indoorsModFn = AccessTools.MethodDelegate<Func<World, int, Fighter, int>>(s_indoorsMod);
                 s_fitsFn = AccessTools.MethodDelegate<Func<CombatTechnique, int, bool>>(s_fits);
@@ -234,6 +243,7 @@ public static class CombatPatches
             lines.Add("patched CombatSystem.ApplyBlocked");
             h.Patch(s_hasInitiative, postfix: Hook(nameof(HasInitiativePostfix)));
             lines.Add("patched CombatSystem.HasInitiative");
+            lines.Add(TurnRules.Patch(h));
             h.Patch(s_velocity, prefix: Hook(nameof(VelocityPrefix)), postfix: Hook(nameof(VelocityPostfix)));
             lines.Add("patched CombatSteering.Velocity (W A S D footwork)");
             h.Patch(s_steer, postfix: Hook(nameof(SteerPostfix)));
@@ -823,6 +833,9 @@ public static class CombatPatches
 
     #region Attack
 
+    /// <summary>The swing being asked for (this thread's StartAttack) reaches nobody from here.</summary>
+    internal static bool AskedOutOfReach => t_outOfReach;
+
     static bool StartAttackPrefix(World world, int i, ref CombatSlot s, int now)
     {
         try
@@ -864,6 +877,7 @@ public static class CombatPatches
         {
             var mc = ManualCombatSystem.For(world);
             if (mc is not null && outOfReach) mc.StepIn(now);
+            if (mc is not null) TurnRules.NoApproach(ref s);
             if (mc is null || s.AttackSeq == mc.AttackSeq || s.AttackTech < 0) return;   // not started this time (no reach, no opening...)
 
             var tech = s_techniques(__instance)[s.AttackTech];
@@ -979,13 +993,18 @@ public static class CombatPatches
             var mc = ManualCombatSystem.For(world);
             if (mc is null) return;
 
+            // Asked from circling (Meitou's newer turn-taking), a won roll only brings the enemy back to asking again before it swings: its wait is
+            // over only when it really may swing, or an enemy let through after the longest wait would start waiting all over.
+            bool circling = TurnRules.On && s.CircleState;
+
             // The hand-fought character holds a readied swing (hold to ready): no blow is on its way, so an enemy may take its turn (Kenshi lets
             // nobody swing at a fighter whose swing comes at it: a held swing would keep everyone off for good).
             if (!__result && mc.HeldReady && mc.Controls(world, t) && !mc.Controls(world, i))
             {
                 __result = true;
                 if (s.YieldTo == t) s.YieldUntil = now;
-                mc.WaitOver(i);
+                TurnRules.ClearWait(ref s);
+                if (!circling) mc.WaitOver(i);
                 return;
             }
 
@@ -1002,8 +1021,9 @@ public static class CombatPatches
                     if (!mc.WaitedTooLong(i, now)) return;
                     __result = true;
                     if (s.YieldTo == t) s.YieldUntil = now;   // the lost roll's wait is undone
+                    TurnRules.ClearWait(ref s);
                 }
-                mc.WaitOver(i);   // it swings now
+                if (!circling) mc.WaitOver(i);   // it swings now
                 return;
             }
 

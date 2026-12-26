@@ -993,6 +993,7 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
                     if (over) e.DefendReadyTick = Math.Max(e.DefendReadyTick, now + 2);
                     continue;
                 }
+                if (over) TurnRules.ClearWait(ref e);   // told to defend by the held swing: it may ask for its turn again
                 bool guarding = e.ReactTech >= 0 && e.ReactedSlot == Slot && CombatPatches.IsBlock(Combat, e.ReactTech);
                 if (guarding) _guardSince[c] = now;   // its last tick guarding against the held attack
                 if (!over || now - _guardFreed[c] < _guardBreakTicks) continue;
@@ -1003,10 +1004,14 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
                 if (guarding) e.ReactTech = -1;
                 e.ReadyTick = Math.Min(e.ReadyTick, now);
                 e.PauseUntil = Math.Min(e.PauseUntil, now);
+                TurnRules.ReadyToAsk(ref e);   // straight to its ask: circling first, it would guard again before it came to swing
                 _guardFreed[c] = now;
                 Detail($"{world.Characters.Cold(c)?.Name} lowers its guard against the held swing to take its turn");
             }
         }
+
+        // A press waiting for its swing asks at once, whatever the game told the character to do meanwhile (Meitou's turn-taking).
+        if (AttackSeq >= 0 && s.AttackSeq == AttackSeq && fighting) TurnRules.ReadyToAsk(ref s);
 
         // Walking while holding a swing: the held swing (winding up or readied) plays on the upper body only and W A S D step at the readied
         // walking speed (CombatPatches: the swing's upper-body copy, the footwork during a swing). Standing still, the whole-body swing plays.

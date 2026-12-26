@@ -10,7 +10,7 @@ public sealed class ManualCombatSettings
     public const string AimMouse = "Mouse flick", AimKeys = "Movement keys";
 
     [Setting("On at start",
-        Hint = "On: manual combat is on when the game starts (O still turns it off and on while you play). Off: it starts off until you press O. "
+        Hint = "On: manual combat is on when the game starts (N still turns it off and on while you play). Off: it starts off until you press N. "
             + "Kept between games, like WASD's own On at start.")]
     public bool OnAtStart { get; set; } = true;
 
@@ -117,7 +117,7 @@ public sealed class ManualCombatSettings
 
     [Setting("Manual crossbow", SubGroup = "Crossbows",
         Hint = "With a crossbow out in a fight: left click fires where the crosshair points (left click on an empty crossbow reloads), "
-            + "hold right click to steady the aim. X swaps between the crossbow and your melee weapon.")]
+            + "hold right click to steady the aim. Shift+X swaps between the crossbow and your melee weapon.")]
     public bool ManualCrossbow { get; set; } = true;
 
     [Setting("Crossbow targets what you aim at", SubGroup = "Crossbows", VisibleWhen = nameof(ManualCrossbow),

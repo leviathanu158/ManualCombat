@@ -7,7 +7,7 @@ Full background is in `ManualCombat-handover.txt` (the original claude.ai handov
 ## Project
 - Mount & Blade style melee for **MeitouClient**, the open-source C#/.NET reimplementation of Kenshi (github.com/VlcekM/MeitouClient). It adds directional attacks aimed by mouse flick, hold-to-block, parries, feints, combos, clashing, chambering, hyper armor and manual crossbows.
 - Works together with PZA's "WASD & Controller Support" mod (github.com/PZA-Mods/PZAMeitouWASDController). Manual combat is active only while PZA's WASD is on.
-- License: GPLv3. Current version: **0.9.45**.
+- License: GPLv3. Current version: **0.9.46**.
 - Source: `Manual Combat\ManualCombat\` (src\*.cs, ManualCombat.csproj, meitou.json, build.bat/build.ps1, README.md).
 - Meitou reference source (read-only, outside this repo): `C:\KenshiRef\MeitouClient` (git checkout at the commit of the installed Meitou build).
 
@@ -33,9 +33,9 @@ Full background is in `ManualCombat-handover.txt` (the original claude.ai handov
 - All world changes go through SimCommands, and ALL mod state is hashed (IStateHashed), for determinism and future multiplayer.
 
 ## His PC
-- Meitou install: `C:\Kenshi_Meitou`. Current version: `versions\0.49.1\` (commit e38ef656bcec3a65e65fddaf186b7378a8664484, since 2026-12-25; mod-check PASS with 0.9.45; before: 0.46.2 installed but never started, 0.43.2 abe0941 (0.9.44 loaded there, 2026-12-21 to 23), 0.29.0 541e0e6 with 0.9.44, 0.28.0 ce08d16; before: 0.27.1-nightly 6187b29; also installed 0.26.2, 0.26.3-nightly.20261205.2/.20261206 (5e45899, PASS with 0.9.41); before: 0.25.1-nightly ed549bc; 0.24.5 477e9c4 also installed; before: 0.24.3 d79fe27, 0.23.0 50673ec). Saves are now in `C:\Kenshi_Meitou\save` (launcher DataInInstallFolder; run mod-check from C:\Kenshi_Meitou). He made a new mctest there on 2026-12-02 (contents not checked yet; the old one is gone). The build's commit is stamped in MeitouClient.dll ("<version>+<sha>"); C:\KenshiRef\MeitouClient is checked out at it. He runs the Vulkan renderer.
+- Meitou install: `C:\Kenshi_Meitou`. Current version: `versions\0.56.0\` (commit 626096cba736c3407802e01d64b4b1d5063d78e5, since 2026-12-28; mod-check PASS with 0.9.46; before: 0.49.1 e38ef65 with 0.9.45, 0.46.2 installed but never started, 0.43.2 abe0941 (0.9.44 loaded there, 2026-12-21 to 23), 0.29.0 541e0e6 with 0.9.44, 0.28.0 ce08d16; before: 0.27.1-nightly 6187b29; also installed 0.26.2, 0.26.3-nightly.20261205.2/.20261206 (5e45899, PASS with 0.9.41); before: 0.25.1-nightly ed549bc; 0.24.5 477e9c4 also installed; before: 0.24.3 d79fe27, 0.23.0 50673ec). Saves are now in `C:\Kenshi_Meitou\save` (launcher DataInInstallFolder; run mod-check from C:\Kenshi_Meitou). He made a new mctest there on 2026-12-02 (contents not checked yet; the old one is gone). The build's commit is stamped in MeitouClient.dll ("<version>+<sha>"); C:\KenshiRef\MeitouClient is checked out at it. He runs the Vulkan renderer.
 - .NET SDK 11.0.100 (10.0.100 also installed).
-- Game log: `C:\Kenshi_Meitou\versions\0.49.1\log.txt` (next to the game exe; follows the version). Mod lines start with `mod       manualcombat:`, and a session starts at the last `manualcombat: ready`.
+- Game log: `C:\Kenshi_Meitou\versions\0.56.0\log.txt` (next to the game exe; follows the version). Mod lines start with `mod       manualcombat:`, and a session starts at the last `manualcombat: ready`.
 - Kenshi: `C:\Steam Games\steamapps\common\Kenshi`. The mod installs to `Kenshi\mods\ManualCombat`.
 - Workshop mods: `C:\Steam Games\steamapps\workshop\content\233860`. He runs a large mod list that includes the animation mods Great Anims Mod (2725549481), GROUNDED2 (3289699139) and More Combat Animation (1691422256). With his full list, every weapon swings from all four directions.
 - Launcher config: `%LOCALAPPDATA%\Meitou\launcher.json` (InstallFolder, KenshiPath). Saves: `C:\Kenshi_Meitou\save\` since 2026-12-02 (DataInInstallFolder; was %LOCALAPPDATA%\Meitou\save). The test save is `mctest`.
@@ -123,7 +123,7 @@ Kenshi facts:
 - **Since 0.4x: use `tools\test\fight.py`** (0.9.45). Meitou replaced `--control-dir` with a network port (`--control-port`), so the .ps1 scripts
   that use the agent channel (c.ps1 and all that call it) no longer work; the mod's own channel (ctl\mc.cmd) is unchanged. `fight.py start` runs
   offscreen (`--headless`, pictures work; `--no-gpu` loads quicker, no pictures), no window needed; then `fight.py attack idle block chamber away
-  into held walk whiff combo slip crossbow picture`, a batch under a minute each, and `fight.py quit`. 30 ticks a second. slip strips the inventory.
+  into held walk whiff hold combo slip crossbow picture`, a batch under a minute each, and `fight.py quit`. 30 ticks a second. slip strips the inventory.
 - Older builds (before 0.4x) had `--control-dir` but NOT `--headless`: the window had to stay visible, a load took about 4–5 min.
 - `C:\Kenshi_Meitou\test\start-test-game.bat` starts `MeitouClient.exe --windowed --load %LOCALAPPDATA%\Meitou\save\mctest (old path: use C:\Kenshi_Meitou\save\mctest or tools\test\start.ps1) --control-dir C:\Kenshi_Meitou\ctl`. It also sets KENSHI_PATH and MANUALCOMBAT_TEST_DIR.
 - **Agent channel**:
@@ -327,6 +327,15 @@ PZA plans an API in his WASD mod and will patch Manual Combat to use it. It will
   the newer AnimationMask.Find(db, name, recordId); that one is patched now, the copy's id stripped of the suffix.
 - Lesson: compare hooked method BODIES and callers too after a big jump (Meitou source, git show of both tags), not only names and log lines.
 - Tested in a real start: attacks, enemy turns, blocks and parries, chambers, dodges, combos, slips, crossbow, walking held swing, arrows and outline.
+
+## 0.9.46 (2026-12-28, Meitou 0.56.0; a player's report: "broken on the new version")
+- **Turned itself off**: PursuitSystem.Steer lost its `holding` parameter (Meitou reworked the Hold order in fights, 0.54). The patch no longer
+  reads it (it never mattered: Steer returns before the Hold test with the crossbow out or mid-swing).
+- **Hold order**: Steer now returns true WITHOUT steering (Stand) for a holder whose target is over 40 away or behind a blocked line, which froze
+  W A S D there; SteerPostfix sets steer.Active when the keys push (test: `fight.py hold`, 11.4 units in 20 ticks at 56-74 away).
+- Read v0.49.1..v0.56.0 for everything hooked: turn-taking, StartAttack, ChooseDefence, Asks, BlendStep, TechniqueOf, AnimationMask.Find unchanged. Attack All
+  is now a queued order; no default key takes N or Shift+X (new default: console on Insert / Ctrl+`).
+- Tested in a real start: every fight.py scenario, no exceptions, nothing "unavailable" or "left out".
 
 ## Open / next
 - Tested 2026-11-20/21 through the test channel: blocks, parries, combos, clash and crush-through, chamber, hyper armor, dodge, crossbow (swap, reload, shot, steadying). He liked scenario tests and fuzzing via the test channel.

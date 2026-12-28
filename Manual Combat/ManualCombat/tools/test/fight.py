@@ -159,6 +159,13 @@ def s_whiff():
     mc('move back'); step(45); mc('move off'); r0 = rep(); mc('attack overhead'); t = 0
     while t < 45 and me(rep()) != 'swinging': step(); t += 1
     print('attack stepping away:', enemies(r0)[:90], '->', me(rep()), 'after', t, 'ticks')
+def s_hold():
+    """on the Hold order, a fight it did not pick (Meitou 0.54+ stands a holder whose target is over 40 away): the keys must still step it"""
+    c('kill --radius 60'); step(10); c('stance hold on'); x, z = here(); c(f'spawn-at {x + 75:.0f} {z:.0f} --aggro'); t = 0
+    while f(rep(), r'target (\w+)') == 'none' and t < 300: step(); t += 1
+    near = enemies(rep())[:60]; p = here(); step(8); q = here(); mc('move left'); step(20); mc('move off'); r = here()
+    d = lambda a, b: round(((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** .5, 1)
+    print('on Hold: fight after', t, 'ticks |', near, '| no key: moved', d(p, q), '| key held: moved', d(q, r), '|', enemies(rep())[:60]); c('stance hold off')
 def lines_since(n, pat):
     return [l.split('manualcombat: ', 1)[-1][:150] for l in modlog()[n:] if re.search(pat, l)]
 def s_combo():
@@ -197,7 +204,7 @@ def s_crossbow():
 def s_picture():
     foe(1); wait_blow(12); mc('aim left'); c('camera focus ' + LEAD); c('camera set --zoom 40 --pitch 12'); p = D + '/shot.png'; print(json.dumps(c('screenshot ' + p))[:200])
 SCENARIOS = {'idle': s_idle, 'attack': s_attack, 'block': lambda: s_blow('block', 5), 'chamber': lambda: s_blow('chamber', 4), 'into': lambda: s_blow('into', 8, 2),
-             'away': lambda: s_blow('away', 8, 3), 'held': s_held, 'walk': s_walk, 'whiff': s_whiff, 'combo': s_combo, 'slip': s_slip, 'crossbow': s_crossbow, 'picture': s_picture}
+             'away': lambda: s_blow('away', 8, 3), 'held': s_held, 'walk': s_walk, 'whiff': s_whiff, 'hold': s_hold, 'combo': s_combo, 'slip': s_slip, 'crossbow': s_crossbow, 'picture': s_picture}
 LEAD = 'c:0.0'
 if __name__ == '__main__':
     for a in sys.argv[1:]:

@@ -163,7 +163,7 @@ public static class CombatPatches
         Params(s_applyBlocked, missing, "world", "a", "d", "ac", "now");
         Params(s_hasInitiative, missing, "world", "i", "s", "t", "now");
         Params(s_velocity, missing, "world", "i", "cold");
-        Params(s_steer, missing, "world", "i", "n", "cold", "st", "holding");
+        Params(s_steer, missing, "world", "i", "n", "cold", "st");
         if (s_velocity is not null && !s_velocity.GetParameters().Any(p => p.Name == "face" && p.IsOut)) missing.Add("CombatSteering.Velocity's out face");
         Params(s_mayJoin, missing, "world", "i");
         Params(s_hasSlot, missing, "world", "i");
@@ -388,15 +388,22 @@ public static class CombatPatches
     /// <summary>
     /// Footwork with the crossbow out: Meitou steers no crossbowman (it stands to aim and reload, walking a path only to close in). The hand-fought
     /// character with its crossbow out is handed to the fight steering all the same, so W A S D step it while it aims and reloads; with no key held
-    /// it stands (<see cref="VelocityPrefix"/>). Not while down, staggered (a stumble holds it still, as Steer's own) or on Hold.
+    /// it stands (<see cref="VelocityPrefix"/>). Not while down or staggered (a stumble holds it still, as Steer's own).
     /// </summary>
-    static void SteerPostfix(World world, int i, ref CharacterHot n, CharacterCold cold, in CombatSlot st, bool holding, ref bool __result)
+    static void SteerPostfix(World world, int i, ref CharacterHot n, CharacterCold cold, in CombatSlot st, ref bool __result)
     {
         try
         {
-            if (__result || st.Down || holding || cold.Steer is not { } steer) return;
+            if (st.Down || cold.Steer is not { } steer || __result && steer.Active) return;
             var mc = ManualCombatSystem.For(world);
-            if (mc is null || !mc.Footwork || !mc.Controls(world, i) || !(st.Ranged || mc.UpperSwing)) return;   // the crossbow out, or walking while holding a swing
+            if (mc is null || !mc.Footwork || !mc.Controls(world, i)) return;
+            if (__result)
+            {
+                // Steered but standing: staggered, or (since Meitou 0.54) on Hold with its target out of reach. The keys step it on Hold all the same.
+                if (world.Tick >= st.StunUntil && mc.MoveIntent != Vector2.Zero) steer.Active = true;
+                return;
+            }
+            if (!(st.Ranged || mc.UpperSwing)) return;   // the crossbow out, or walking while holding a swing
 
             // No path chase while the keys steer: the path is dropped and the pursuit step ends here (true).
             if ((n.Flags & AnyPath) != 0)

@@ -118,7 +118,7 @@ def s_idle():
     foe(2); b0 = blows(); thrown = 0; was = set(); hits = 0
     for t in range(300):
         step(); e = enemies(rep())
-        now = {i for i, p in enumerate(e.split(', ')) if 'swinging' in p}
+        now = {i for i, p in enumerate(e.split(' | ')) if 'swinging' in p}   # one entry an enemy
         thrown += len(now - was); was = now
         if t % 60 == 0: c('heal')
     print('idle 10 s, 2 bandits: enemy swings started', thrown, '|', enemies(rep()))
@@ -203,7 +203,27 @@ def s_crossbow():
     print('back to melee:', f(rep(), r'crossbow (\w+)'), lines_since(n, 'bolt|shot|swap')[:5])
 def s_picture():
     foe(1); wait_blow(12); mc('aim left'); c('camera focus ' + LEAD); c('camera set --zoom 40 --pitch 12'); p = D + '/shot.png'; print(json.dumps(c('screenshot ' + p))[:200])
-SCENARIOS = {'idle': s_idle, 'attack': s_attack, 'block': lambda: s_blow('block', 5), 'chamber': lambda: s_blow('chamber', 4), 'into': lambda: s_blow('into', 8, 2),
+def s_letgo():
+    """a block let go before the blow lands stops nothing (Meitou 0.59 keeps an ended block for its own fighters)"""
+    foe(1)
+    def go():
+        s, l, r0 = wait_blow(12, ('left', 'right'))
+        if not s: return 'no blow came'
+        b0 = blows(); mc('aim ' + s, 'block on ' + s); step(max(1, l - 6)); mc('block off'); step(18)
+        return f'{s} blow landing in {l}, let go 6 ticks before: {outcome(b0, r0)}'
+    bout('let go', go, 3)
+def s_animal():
+    """an animal's slowed wind-up: its blow must land when the slowed clip says so (the game going by another length would hit early)"""
+    c('kill --radius 60'); x, z = here(); print(json.dumps(c(f'spawn-at {x + 14:.0f} {z:.0f} Bonedog --aggro'))[:140]); n = len(modlog())
+    for k in range(3):
+        c('heal'); s, l, r = wait_blow(6, limit=200)
+        if not s: print('no blow', enemies(r)[:90]); continue
+        b0 = blows()['takenHits']; t = 0
+        while blows()['takenHits'] == b0 and t < 20: step(); t += 1
+        print(f'animal: {s} blow said to land in {l}, hit after {t} ticks')
+        step(8)
+    print(lines_since(n, 'animal swing')[:4])
+SCENARIOS = {'letgo': s_letgo, 'animal': s_animal, 'idle': s_idle, 'attack': s_attack, 'block': lambda: s_blow('block', 5), 'chamber': lambda: s_blow('chamber', 4), 'into': lambda: s_blow('into', 8, 2),
              'away': lambda: s_blow('away', 8, 3), 'held': s_held, 'walk': s_walk, 'whiff': s_whiff, 'hold': s_hold, 'combo': s_combo, 'slip': s_slip, 'crossbow': s_crossbow, 'picture': s_picture}
 LEAD = 'c:0.0'
 if __name__ == '__main__':

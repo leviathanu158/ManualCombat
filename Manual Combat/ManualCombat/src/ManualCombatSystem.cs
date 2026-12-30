@@ -304,10 +304,10 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
     static void Rescale(ref CombatSlot a, int now, float speed)
     {
         if (a.AttackTicks <= 0 || speed <= 0) return;
-        int old = a.AttackTicks;
+        float old = Clips.Attack(in a);
         int ticks = Math.Max(2, (int)MathF.Round(old / speed));
-        float at = (now - a.AttackStart) / (float)old, end = (a.AttackEnd - a.AttackStart) / (float)old;
-        a.AttackTicks = ticks;
+        float at = (now - a.AttackStart) / old, end = (a.AttackEnd - a.AttackStart) / old;
+        Clips.SetAttack(ref a, ticks);
         a.AttackStart = now - (int)MathF.Round(at * ticks);
         a.AttackEnd = Math.Max(now + 1, a.AttackStart + (int)MathF.Ceiling(end * ticks));
     }
@@ -790,7 +790,7 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
                 s.ReactTech = step.Index;
                 // On when the blow lands (a dodge counts from a tenth of its clip): a press right before the blow joins the step a little in.
                 s.ReactStart = Math.Min(now, slipped.Lands - (int)MathF.Ceiling(HitOutcomes.DodgeFrom * full) - 1);
-                s.ReactTicks = full;
+                Clips.SetReact(ref s, full);
                 s.ReactCheckTick = now;
                 SlipStepUntil = Math.Min(Math.Max(now + shortest, slipped.Lands + 1), s.ReactStart + (long)(HitOutcomes.DodgeTo * full));
                 s.DefendReadyTick = Math.Max(s.DefendReadyTick, (int)SlipStepUntil);
@@ -847,7 +847,7 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
             // speed-up), while the animation morphs into it over the Switch blend time (BlendStepPostfix).
             if (_switched && s.AttackTech >= 0 && s.NextBlow == 1 && s.AttackTicks > 0 && CombatPatches.Technique(Combat, s.AttackTech) is { } turned)
             {
-                int jump = (int)MathF.Floor(0.5f * _readyPoint * turned.StrikeProgress(1) * s.AttackTicks);
+                int jump = (int)MathF.Floor(0.5f * _readyPoint * turned.StrikeProgress(1) * Clips.Attack(in s));
                 s.AttackStart -= jump;
                 s.AttackEnd -= jump;
                 _morphUntil = tick + _morphTicks;
@@ -946,7 +946,7 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
         if (AttackHeld && s.AttackTech >= 0 && s.AttackSeq == _heldSwingSeq && s.NextBlow == 1 && s.AttackTicks > 0
             && CombatPatches.Technique(Combat, s.AttackTech) is { } readying)
         {
-            int strikes = s.AttackStart + (int)MathF.Ceiling(readying.StrikeProgress(1) * s.AttackTicks);
+            int strikes = s.AttackStart + (int)MathF.Ceiling(readying.StrikeProgress(1) * Clips.Attack(in s));
             int readyAt = s.AttackStart + (int)MathF.Floor(_readyPoint * (strikes - s.AttackStart));
             if (now >= readyAt && readyAt < strikes)
             {
@@ -1001,7 +1001,11 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
                 // is left alone (only a guard's wait is cut), so it attacks no faster than in Kenshi.
                 bool waiting = now - _guardSince[c] <= 3 && e.AttackTech < 0 && (now < e.ReadyTick || now < e.PauseUntil);
                 if (!guarding && !waiting) continue;
-                if (guarding) e.ReactTech = -1;
+                if (guarding)
+                {
+                    e.ReactTech = -1;
+                    Clips.ForgetBlock(ref e);
+                }
                 e.ReadyTick = Math.Min(e.ReadyTick, now);
                 e.PauseUntil = Math.Min(e.PauseUntil, now);
                 TurnRules.ReadyToAsk(ref e);   // straight to its ask: circling first, it would guard again before it came to swing
@@ -1066,7 +1070,7 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
             && CombatPatches.Technique(Combat, s.AttackTech) is { } done
             && (BlockHeld || _dodgeNew || MoveIntent != Vector2.Zero || AttackSeq >= 0 && AttackSeq == s.AttackSeq))
         {
-            int lastBlow = s.AttackStart + (int)MathF.Ceiling(done.StrikeProgress(Math.Max(1, done.Blows)) * s.AttackTicks);
+            int lastBlow = s.AttackStart + (int)MathF.Ceiling(done.StrikeProgress(Math.Max(1, done.Blows)) * Clips.Attack(in s));
             if (now >= lastBlow + _recoveryTicks)
             {
                 float pause = s.LastOutcome switch
@@ -1092,7 +1096,7 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
             if (now < s.PauseUntil) s.PauseUntil = (int)Math.Max(now, Math.Min(s.PauseUntil, unlocked));
             if (s.AttackTech >= 0 && s.NextBlow == 1 && CombatPatches.Technique(Combat, s.AttackTech) is { } own)
             {
-                int strikes = s.AttackStart + (int)MathF.Ceiling(own.StrikeProgress(1) * s.AttackTicks);
+                int strikes = s.AttackStart + (int)MathF.Ceiling(own.StrikeProgress(1) * Clips.Attack(in s));
                 int feintBy = s.AttackStart + (int)MathF.Floor(FeintWindow * (strikes - s.AttackStart));
                 if (CancelSwing && (now <= feintBy || _readied))   // a readied swing (held at the ready point) can always be given up
                 {
@@ -1144,7 +1148,7 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
                     : tick + DodgeTicks + (long)MathF.Ceiling(DodgeCooldown(CombatPatches.Stat(cold, Meitou.Data.Gameplay.Bodies.StatsEnumerated.Dodge)) / Dt(world));
                 s.ReactTech = dodge.Index;
                 s.ReactStart = now;
-                s.ReactTicks = DodgeTicks;
+                Clips.SetReact(ref s, DodgeTicks);
                 s.ReactCheckTick = now;
                 s.DefendReadyTick = Math.Max(s.DefendReadyTick, now + DodgeTicks);
                 if (now < s.PauseUntil) s.PauseUntil = now;
@@ -1161,7 +1165,7 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
             && !(world.Characters.Cold(Slot) is { } dodger && CombatPatches.Technique(Combat, s.ReactTech) is { } dodging
                 && DodgeWays.Into(DodgeWays.WayOf(Combat, dodger, dodging), dodged.Side)))   // a dodge into the blow is no perfect dodge
         {
-            float at = (dodged.Lands - s.ReactStart) / (float)s.ReactTicks;
+            float at = (dodged.Lands - s.ReactStart) / Clips.React(in s);
             if (at >= HitOutcomes.DodgeFrom && at <= HitOutcomes.DodgeTo)
             {
                 _perfectDodgeOf = DodgeTick;
@@ -1177,6 +1181,8 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
         // as no swing is coming). With none coming it faces the aimed side and holds its pose; a swing that comes is met by the game's own
         // defence update, which turns the guard to the blow's side through ChooseDefence.
         HoldGuard(world, ref s, now, fighting && !leaving);
+        // Kenshi's fighters keep stopping blows with a block that has ended (Meitou 0.59); the player's stops them only while it is held up.
+        Clips.ForgetBlock(ref s);
 
         // The crossbow reload: held and standing still, in or out of a fight (a third kept once reached when it stops early).
         ReloadControl(world, ref s, fighting);
@@ -1204,7 +1210,7 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
         // A swing still held (winding up or at the ready point) clashes with nothing, as it chambers nothing: only a swing let go meets one.
         if (AttackHeld && s.AttackSeq == _heldSwingSeq) return;
         if (CombatPatches.Technique(Combat, s.AttackTech) is not { } mine) return;
-        int myLand =s.AttackStart + (int)MathF.Ceiling(mine.StrikeProgress(s.NextBlow) * s.AttackTicks);
+        int myLand =s.AttackStart + (int)MathF.Ceiling(mine.StrikeProgress(s.NextBlow) * Clips.Attack(in s));
         int mySide = mine.DirectionOf(s.NextBlow);
 
         var slots = CombatPatches.WriteSlots(Combat);
@@ -1219,7 +1225,7 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
             if (o.Down || o.AttackTech < 0 || o.NextBlow <= 0 || o.AttackTicks <= 0 || o.TargetSlot != Slot || o.TargetGeneration != Generation) continue;
             if (Vector3.DistanceSquared(prev[c].Position, at) > 50 * 50) continue;
             if (CombatPatches.Technique(Combat, o.AttackTech) is not { } theirs || theirs.DirectionOf(o.NextBlow) != mySide) continue;
-            int theirLand = o.AttackStart + (int)MathF.Ceiling(theirs.StrikeProgress(o.NextBlow) * o.AttackTicks);
+            int theirLand = o.AttackStart + (int)MathF.Ceiling(theirs.StrikeProgress(o.NextBlow) * Clips.Attack(in o));
             int gap = Math.Abs(myLand - theirLand);
             if (Math.Min(myLand, theirLand) > now || gap > _clashTicks || gap >= bestGap) continue;
             best = c;
@@ -1451,7 +1457,7 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
     {
         if (!_cutRecovery || s.AttackTech < 0 || s.NextBlow != 0 || s.AttackTicks <= 0 || CombatPatches.Technique(Combat, s.AttackTech) is not { } done)
             return false;
-        int lastBlow = s.AttackStart + (int)MathF.Ceiling(done.StrikeProgress(Math.Max(1, done.Blows)) * s.AttackTicks);
+        int lastBlow = s.AttackStart + (int)MathF.Ceiling(done.StrikeProgress(Math.Max(1, done.Blows)) * Clips.Attack(in s));
         return now >= lastBlow + _recoveryTicks;
     }
 
@@ -1583,7 +1589,7 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
         string up = defence is null
             ? "no defence up"
             : $"defence '{defence.Name}' ({(defence.IsBlock ? "block" : defence.IsDodge ? "dodge" : "other")}, side {defence.AttackDirection1}, "
-              + $"{(me.ReactTicks > 0 ? (now - me.ReactStart) / (float)me.ReactTicks : 0):0.00} of its clip)";
+              + $"{(me.ReactTicks > 0 ? (now - me.ReactStart) / Clips.React(in me) : 0):0.00} of its clip)";
         Detail($"HIT TAKEN from {world.Characters.Cold(a)?.Name}: blow side {side}, block held {(BlockHeld ? $"yes ({Dir.Name(BlockDir)})" : "no")}, {up}"
             + (now < me.StunUntil ? $", staggered for {me.StunUntil - now} more ticks (a stagger voids any guard)" : ""));
     }
@@ -1609,10 +1615,10 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
             + $"crossbow {(s.Ranged ? $"yes (loaded {s.Loaded}, spread {ShotSpread:0.00})" : "no")}, "
             + $"reload {(s.Loaded > 0 ? "loaded" : s.ReloadTime > 0 && s.ReloadLeft > 0 ? $"{1 - s.ReloadLeft / s.ReloadTime:P0}" : "0%")}"
             + $"{(ReloadHeld ? " held" : "")}{(_reloadRunning ? " running" : "")}, parry window {ParryTicks}t, chamber window {_chamberTicks}t, "
-            + $"defence {(s.ReactTech >= 0 && CombatPatches.Technique(Combat, s.ReactTech) is { } rt ? $"'{rt.Name}' {(s.ReactTicks > 0 ? (now - s.ReactStart) / (float)s.ReactTicks : 0):0.00}" : "none")}"
+            + $"defence {(s.ReactTech >= 0 && CombatPatches.Technique(Combat, s.ReactTech) is { } rt ? $"'{rt.Name}' {(s.ReactTicks > 0 ? (now - s.ReactStart) / Clips.React(in s) : 0):0.00}" : "none")}"
             + $"{(now < s.StunUntil ? $" stunned {s.StunUntil - now}t" : "")}{(now < s.DefendReadyTick ? $" defend ready in {s.DefendReadyTick - now}t" : "")}, "
             + $"attack held {(AttackHeld ? "yes" : "no")}{(_readied ? " (readied)" : "")}{(UpperSwing ? " (upper body, walking)" : "")}, "
-            + $"swing {(s.AttackTech >= 0 && s.AttackTicks > 0 ? $"{(now - s.AttackStart) / (float)s.AttackTicks:0.00} of its clip, blow {s.NextBlow}" : "none")}, "
+            + $"swing {(s.AttackTech >= 0 && s.AttackTicks > 0 ? $"{(now - s.AttackStart) / Clips.Attack(in s):0.00} of its clip, blow {s.NextBlow}" : "none")}, "
             + $"yaw {world.Characters.Previous[Slot].Yaw:0.00}; "
             + $"{EnemiesReport(world, read, now)}; "
             + $"parries {Parries}, clashes {_clashes}, chambers {_chambers}";
@@ -1671,9 +1677,9 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
             }
             if (meet < 0 || s.ReactTech == meet) return;   // up already (the game's defence update raised it), or none for that side
             s.ReactTech = meet;
-            s.ReactTicks = CombatPatches.ClipTicks(Combat, world, Slot, cold, CombatPatches.Technique(Combat, meet)!);
+            Clips.SetReact(ref s, CombatPatches.ClipTicks(Combat, world, Slot, cold, CombatPatches.Technique(Combat, meet)!));
             s.ReactCheckTick = now;
-            if (s.ReactTicks > 0) s.ReactStart = now - (int)MathF.Ceiling(GuardHold * s.ReactTicks);   // up at once: past the half a block needs
+            if (s.ReactTicks > 0) s.ReactStart = now - (int)MathF.Ceiling(GuardHold * Clips.React(in s));   // up at once: past the half a block needs
             return;
         }
 
@@ -1686,14 +1692,14 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
         if (s.ReactTech != guard)
         {
             s.ReactTech = guard;
-            s.ReactTicks = CombatPatches.ClipTicks(Combat, world, Slot, cold, CombatPatches.Technique(Combat, guard)!);
+            Clips.SetReact(ref s, CombatPatches.ClipTicks(Combat, world, Slot, cold, CombatPatches.Technique(Combat, guard)!));
             s.ReactedSlot = -1;
             s.ReactCheckTick = now;
         }
         // Raised quickly (GuardRaiseSeconds) and held at the guard's point (past the half a block needs), so a swing that comes meets it up.
         float dt = Dt(world);
         float point = Math.Min(GuardHold, (now - BlockDownTick) * dt / GuardRaiseSeconds * GuardHold);
-        if (s.ReactTicks > 0) s.ReactStart = now - (int)MathF.Ceiling(point * s.ReactTicks);
+        if (s.ReactTicks > 0) s.ReactStart = now - (int)MathF.Ceiling(point * Clips.React(in s));
     }
 
     /// <summary>
@@ -1822,7 +1828,7 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
             ref readonly var e = ref read[c];
             if (e.AttackTech < 0 || e.NextBlow <= 0 || e.AttackTicks <= 0 || e.TargetSlot != Slot || e.TargetGeneration != Generation) continue;
             if (CombatPatches.Technique(Combat, e.AttackTech) is not { } t) continue;
-            float at = (now - e.AttackStart) / (float)e.AttackTicks;
+            float at = (now - e.AttackStart) / Clips.Attack(in e);
             if (at <= 0 || at >= t.StrikeProgress(e.NextBlow)) continue;
             int side = CombatPatches.BlowSide(Combat, world, Slot, c, e.NextBlow);
             if (side is > 0 and < 16) _incomingSides |= 1 << side;

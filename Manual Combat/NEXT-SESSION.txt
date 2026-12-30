@@ -2,9 +2,9 @@ MANUAL COMBAT - NOTES FOR THE NEXT SESSION (written 2026-11-22, end of a long se
 Read CLAUDE.md first (it is loaded automatically). This file adds where things stand and how to work.
 
 STATE
-- Installed: 0.9.46 (Kenshi\mods\ManualCombat), for Meitou 0.56.0 (commit 626096c; C:\KenshiRef\MeitouClient checked out at it).
-  build.ps1 $wantVersion = "0.56.0". 0.9.46 (the 0.56 fix) is committed and pushed (2026-12-28). 0.9.44 (N / Shift+X keys) and 0.9.45 (0.49 fix) are committed and pushed (2026-12-25). The
-  Workshop has 0.9.45 (off on 0.54+; needs 0.9.46). Test with tools\test\fight.py (see CLAUDE.md Testing); the .ps1 agent scripts no longer work on 0.4x. 0.9.33 = the 0.24.3 fix, 0.9.34 = nearest attack, 0.9.35 = On at start (CLAUDE.md).
+- Installed: 0.9.47 (Kenshi\mods\ManualCombat; NOT committed yet, 2026-12-29), for Meitou 0.59.2 (commit cf63cf3; C:\KenshiRef\MeitouClient checked out at it).
+  build.ps1 $wantVersion = "0.59.2". 0.9.46 (the 0.56 fix) is committed and pushed (2026-12-28). 0.9.44 (N / Shift+X keys) and 0.9.45 (0.49 fix) are committed and pushed (2026-12-25). The
+  Workshop has 0.9.46 (off on 0.59.2+; fine on 0.54 to 0.59.1; needs 0.9.47). Test with tools\test\fight.py (see CLAUDE.md Testing); the .ps1 agent scripts no longer work on 0.4x. 0.9.33 = the 0.24.3 fix, 0.9.34 = nearest attack, 0.9.35 = On at start (CLAUDE.md).
 - Last commit: see git log. Commit when he asks (git: "C:\Program Files\Git\cmd\git.exe",
   message via -F file; end with "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>").
 - 2026-12-02: installed 0.9.35 (On at start setting, a player's request), built against Meitou 0.25.1-nightly.20261201
@@ -32,6 +32,17 @@ FINDINGS 2026-11-24
   0.22.1 (would need every reflected name checked against tag v0.22.1; CLAUDE.md rule says gameVersion ">=0.22.2", his decision).
 
 OPEN / LATER
+- NEXT MEITOU RELEASE (after 0.59.2) will likely break target switching: see COMING in CLAUDE.md's 0.9.47 section.
+- MAC (2026-12-28, players report "doesn't work on mac"; investigated from the source only, no Mac to test, NOTHING CHANGED; no log from a player yet):
+  * Apple silicon draws with Metal = MetalGameLoop (absent from the Windows build), never GameLoop. Hud.cs patches GameLoop.DrawInterface / Outline
+    (still logged as "patched"), so: no arrows, reticle, reload bar, hint or target outline there. Input, Steer, MouseDown/Up, FollowCamera and
+    the pointer are shared code and should run.
+  * PZA's WASD hooks GameLoop.PlaceSceneCameras only: his views do not centre/pin the pointer on Metal (clicks may land on the HUD). His to fix.
+  * macOS 13 "legacy" builds run .NET 10; both DLLs are net11.0 and cannot load (reproduced with .NET 10 here: System.Runtime 11.0.0.0 not found).
+  * Intel Macs on macOS 14+: Vulkan and .NET 11, the same path as Windows. 0.9.45 is off on Meitou 0.54+ on every system.
+  * Harmony 3.0.0-rc.7 carries macOS arm64 support; whether all our patches apply there is untested.
+  * Possible fix: when the MetalGameLoop type exists, also hook its DrawOverlayPass (draw through its OverlayPass) and the HoverKeys step; Windows
+    never takes that path. Needs a Mac player to test. Diagnostic: launch argument --renderer vulkan (needs Homebrew molten-vk, vulkan-loader).
 - 0.9.36-0.9.41 (not committed; 0.9.41 = no queued attacks; 0.9.40 = fists right click taps a dodge, spam-click fix; 0.9.38 = dodges aimed with W A S D, 0.9.39 = dodge roll, weapon perfect window halved, weapon dodge cooldown): firmer flick aim, dodge speed cap, directional dodges, fist slip counter (CLAUDE.md). He tests by hand.
 - Workshop report (2026-11-25): "martial arts: sometimes damage but no animation plays" (not with swords). Not reproduced yet; he has not
   seen it. Started: technique clips always exist in the library (AnimationDefinition.FromTechnique), so suspects are the mod's timing

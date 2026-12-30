@@ -218,7 +218,7 @@ static class TurnRules
                 if (a.TargetSlot != i || a.TargetGeneration != generation || a.AttackTech < 0 || a.NextBlow == 0 || a.AttackTicks <= 0) continue;
                 float dx = prev[c].Position.X - prev[i].Position.X, dz = prev[c].Position.Z - prev[i].Position.Z;
                 if (dx * dx + dz * dz > reach2 || CombatPatches.Technique(__instance, a.AttackTech) is not { } tech) continue;
-                float strike = tech.StrikeProgress(a.NextBlow), clip = Math.Clamp((now - a.AttackStart) / (float)a.AttackTicks, 0, 1);
+                float strike = tech.StrikeProgress(a.NextBlow), clip = Math.Clamp((now - a.AttackStart) / Clips.Attack(in a), 0, 1);
                 float v = strike > 0 ? clip / strike : 1;
                 if (v is > 0 and < 1) most = MathF.Max(most, v);
             }

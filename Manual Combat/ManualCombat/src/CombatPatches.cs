@@ -50,7 +50,7 @@ public static class CombatPatches
     static MethodInfo s_eff = null!, s_applyFire = null!, s_lineOfFire = null!;
     static FieldInfo s_flight = null!, s_flightList = null!, s_pShooter = null!, s_pTarget = null!, s_pId = null!, s_pPosition = null!, s_pDirection = null!;
     /// <summary>CombatSystem.MostAdvanced / BlowSide (the swing coming at a fighter, and its side), Ticks / PlayRate (a move's length).</summary>
-    static MethodInfo s_ticks = null!, s_playRate = null!;
+    static MethodInfo s_playRate = null!;
     /// <summary>CombatSystem.MovesCategory(Fighter, int): the weapon category whose moves a fighter uses.</summary>
     static MethodInfo s_movesCategory = null!;
     /// <summary>CombatSystem.Stagger(World, ref CombatSlot, int, CharacterCold, bool, int, ulong, bool): a hit reaction.</summary>
@@ -64,6 +64,8 @@ public static class CombatPatches
     static FieldInfo s_combatConstants = null!;
     /// <summary>Where the IncomingBlow argument sits in ChooseDefence and StartDefence.</summary>
     static int s_chooseDefenceSwing, s_startDefenceSwing;
+    /// <summary>Where the heading a block has turned to sits in ChooseDefence (Meitou 0.59; -1 before).</summary>
+    static int s_chooseDefenceYaw = -1;
 
     /// <summary>The direction the hand-fought character's current swing should take (0: none asked), for ChooseAttack on this thread.</summary>
     [ThreadStatic] static int t_wantDir;
@@ -132,7 +134,6 @@ public static class CombatPatches
             s_pPosition = Need(AccessTools.Field(projectile, "Position"), "Projectile.Position", missing);
             s_pDirection = Need(AccessTools.Field(projectile, "Direction"), "Projectile.Direction", missing);
         }
-        s_ticks = Need(AccessTools.Method(cs, "Ticks"), "CombatSystem.Ticks", missing);
         s_playRate = Need(AccessTools.Method(cs, "PlayRate"), "CombatSystem.PlayRate", missing);
         if (Targets.Resolve() is { } gone) missing.Add(gone);
         s_movesCategory = Need(AccessTools.Method(cs, "MovesCategory", [typeof(Fighter), typeof(int)]), "CombatSystem.MovesCategory", missing);
@@ -179,10 +180,11 @@ public static class CombatPatches
         Params(s_chooseAttack, missing, "all", "q", "roll", "maxReach");
         s_chooseDefenceSwing = IndexOf(s_chooseDefence, "swing");
         s_startDefenceSwing = IndexOf(s_startDefence, "swing");
+        s_chooseDefenceYaw = IndexOf(s_chooseDefence, "faceYaw");
         if (s_stagger is not null && s_stagger.GetParameters().Length != 8) missing.Add("CombatSystem.Stagger with 8 parameters");
-        if (s_ticks is not null && s_ticks.GetParameters().Length != 4) missing.Add("CombatSystem.Ticks with 4 parameters");
         if (s_playRate is not null && s_playRate.GetParameters().Length != 5) missing.Add("CombatSystem.PlayRate with 5 parameters");
         TurnRules.Find(missing);
+        Clips.Find(missing);
         if (missing.Count == 0)
         {
             // The ones called every tick as direct calls (a reflected Invoke builds an argument array and boxes each value on every call).
@@ -244,6 +246,7 @@ public static class CombatPatches
             h.Patch(s_hasInitiative, postfix: Hook(nameof(HasInitiativePostfix)));
             lines.Add("patched CombatSystem.HasInitiative");
             lines.Add(TurnRules.Patch(h));
+            lines.Add(Clips.Patch(h));
             h.Patch(s_velocity, prefix: Hook(nameof(VelocityPrefix)), postfix: Hook(nameof(VelocityPostfix)));
             lines.Add("patched CombatSteering.Velocity (W A S D footwork)");
             h.Patch(s_steer, postfix: Hook(nameof(SteerPostfix)));
@@ -667,7 +670,7 @@ public static class CombatPatches
     public static int ClipTicks(CombatSystem combat, World world, int slot, CharacterCold cold, CombatTechnique tech, float dodgeCap = float.MaxValue)
     {
         float rate = (float)s_playRate.Invoke(combat, [world, slot, cold, tech, false])!;
-        int ticks = (int)s_ticks.Invoke(combat, [tech, rate, world.TickSeconds, cold])!;
+        int ticks = Clips.Ticks(combat, tech, rate, world.TickSeconds, cold);
         return tech.IsDodge ? CappedDodgeTicks(ticks, tech, dodgeCap) : ticks;
     }
 
@@ -716,7 +719,7 @@ public static class CombatPatches
 
             if (s.ReactTech != mc.DodgeShown || !mc.Dodging(now)) return true;
             wait = false;
-            __result = now - s.ReactStart > HitOutcomes.DodgeTo * s.ReactTicks;
+            __result = now - s.ReactStart > HitOutcomes.DodgeTo * Clips.React(in s);
             return false;
         }
         catch (Exception e)
@@ -763,7 +766,7 @@ public static class CombatPatches
             float dx = prev[c].Position.X - at.X, dz = prev[c].Position.Z - at.Z;
             if (dx * dx + dz * dz > reach2) continue;
             float strike = techniques[a.AttackTech].StrikeProgress(a.NextBlow);
-            float clip = Math.Clamp((now - a.AttackStart) / (float)a.AttackTicks, 0, 1);
+            float clip = Math.Clamp((now - a.AttackStart) / Clips.Attack(in a), 0, 1);
             float v = strike > 0 ? clip / strike : 1;
             if (v <= 0 || !landing && v >= 1) continue;
             if (best >= 0 && v <= bestV) continue;
@@ -771,7 +774,7 @@ public static class CombatPatches
             bestV = v;
             bestSeq = a.AttackSeq;
             bestBlow = a.NextBlow;
-            bestLands = a.AttackStart + (int)MathF.Ceiling(strike * a.AttackTicks);
+            bestLands = a.AttackStart + (int)MathF.Ceiling(strike * Clips.Attack(in a));
         }
         return (best, bestSeq, bestBlow, bestLands);
     }
@@ -1519,7 +1522,9 @@ public static class CombatPatches
             int seq = (int)s_blowSeq.GetValue(swing)!;
             int blow = (int)s_blowBlow.GetValue(swing)!;
             int lands = (int)s_blowLands.GetValue(swing)!;
-            int side = BlowSide(__instance, world, i, attacker, blow);
+            // (Since 0.59 a block turns to its attacker first and the game hands the new heading along: the side is as it stands then.)
+            int side = BlowSide(__instance, world, i, attacker, blow,
+                s_chooseDefenceYaw >= 0 && __args[s_chooseDefenceYaw] is float turned ? turned : null);
             // Blocking turns the character to the attacker: a blow from behind is met with the front guard (StartDefence follows this swing, so
             // the game turns the character to it before it lands), and the attacker becomes the target (the next Schedule).
             if (mc.TurnToBlocked)
@@ -1587,7 +1592,7 @@ public static class CombatPatches
     }
 
     /// <summary>The side a blow comes from as the defender stands now (CombatSystem.BlowSide).</summary>
-    internal static int BlowSide(CombatSystem combat, World world, int i, int attacker, int blow)
+    internal static int BlowSide(CombatSystem combat, World world, int i, int attacker, int blow, float? yaw = null)
     {
         var read = s_read(combat);
         var techniques = s_techniques(combat);
@@ -1597,7 +1602,7 @@ public static class CombatPatches
 
         var prev = world.Characters.Previous;
         return HitOutcomes.Facing(techniques[tech].DirectionOf(blow),
-            HitOutcomes.Behind(prev[attacker].Position, prev[i].Position, prev[i].Yaw));
+            HitOutcomes.Behind(prev[attacker].Position, prev[i].Position, yaw ?? prev[i].Yaw));
     }
 
     /// <summary>
@@ -1616,12 +1621,13 @@ public static class CombatPatches
             if (!(tech.IsBlock || tech.IsDodge)) return;
 
             // A dodge plays no faster than the cap (0.9.36): its clip just started, so it is lengthened from the same start.
-            if (tech.IsDodge && s.ReactStart >= world.Tick - 1) s.ReactTicks = CappedDodgeTicks(s.ReactTicks, tech, mc.DodgeSpeedCap);
+            if (tech.IsDodge && s.ReactStart >= world.Tick - 1 && CappedDodgeTicks(s.ReactTicks, tech, mc.DodgeSpeedCap) is var capped
+                && capped != s.ReactTicks) Clips.SetReact(ref s, capped);
 
             // A block counts past half its clip, a dodge from 0.1 of it (HitOutcomes): the clip is set to be that far on when the blow lands.
             int lands = (int)s_blowLands.GetValue(__args[s_startDefenceSwing])!;
             float least = tech.IsDodge ? HitOutcomes.DodgeFrom : HitOutcomes.BlockProgress;
-            int latest = lands - (int)MathF.Ceiling(least * s.ReactTicks) - 1;
+            int latest = lands - (int)MathF.Ceiling(least * Clips.React(in s)) - 1;
             if (s.ReactStart > latest) s.ReactStart = latest;
         }
         catch (Exception e)
@@ -1690,7 +1696,8 @@ public static class CombatPatches
 
             ref var ds = ref slots[d];
             if (ds.ReactTech < 0 || (uint)ds.ReactTech >= (uint)all.Length || !all[ds.ReactTech].IsDodge || world.Characters.Cold(d) is not { } cold) return;
-            int side = HitOutcomes.Facing(all[tech].DirectionOf(blow), HitOutcomes.Behind(prev[a].Position, prev[d].Position, prev[d].Yaw));
+            int side = HitOutcomes.Facing(all[tech].DirectionOf(blow), 
+                HitOutcomes.Behind(prev[a].Position, prev[d].Position, Clips.Exact ? world.Characters.Next[d].Yaw : prev[d].Yaw));   // as ApplyBlow reads it
             int way = DodgeWays.WayOf(__instance, cold, all[ds.ReactTech]);
             if (DodgeWays.Into(way, side))
             {

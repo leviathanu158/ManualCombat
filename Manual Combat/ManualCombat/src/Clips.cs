@@ -29,6 +29,9 @@ static class Clips
     /// <summary>This Meitou keeps the exact lengths (0.59 and later).</summary>
     public static bool Exact => s_attack is not null;
 
+    /// <summary>A swing is given up whatever the no-defence timer says (0.59 and later): keeping that timer running no longer protects one.</summary>
+    public static bool TimerIgnored => s_aborts is not null;
+
     /// <summary>Finds the members; what is missing goes into <paramref name="missing"/> (the mod then turns itself off).</summary>
     public static void Find(List<string> missing)
     {

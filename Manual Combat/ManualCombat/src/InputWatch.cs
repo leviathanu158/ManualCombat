@@ -3,7 +3,7 @@
 // and the in-fight clicks. Nothing here touches the world: it only queues commands.
 //
 //  * The hand-fought character is the first selected one (the one PZA's WASD mod steers), followed as the selection changes, while manual combat
-//    is on (N turns it off and on; O until 0.9.44).
+//    is on (the \ key turns it off and on; N until 0.9.49, O until 0.9.44).
 //  * In a fight, the game's Select button (left click) attacks and its Command button (right click) blocks: a prefix on PlayerInterface.MouseDown
 //    takes a world click with either button and turns it into the attack or the block, so the game's own click (select, order) does not happen;
 //    the release in MouseUp ends the block. They follow the player's own Select and Command bindings (Controls page), and the attack and block
@@ -53,7 +53,7 @@ public static partial class InputWatch
         }
     }
 
-    /// <summary>Manual combat is on (N) and WASD movement is on.</summary>
+    /// <summary>Manual combat is on and WASD movement is on.</summary>
     public static bool Active => Enabled && WasdOn;
     /// <summary>The pointer at the last control tick (window pixels): where the arrows are drawn.</summary>
     public static Vector2 Pointer { get; private set; }
@@ -104,9 +104,10 @@ public static partial class InputWatch
         // is left out at start. Chords exist since Meitou 0.23; on an older one the swap falls back to plain X.
         c.AddKeyAction("fight-swap", "Swap crossbow / melee", OnSwap, SwapDefault());
         s_reload = c.AddKeyAction("fight-reload", "Reload crossbow (hold)", OnReload);
-        // N by default (0.9.44): Meitou 0.29 binds O to its multiplayer Players window, and a mod's default key a game action holds is left
+        // The backslash by default (0.9.49, his choice): N is also the first-person key of PZA's WASD mod, which reads it directly, so one press
+        // did both. Not O either: Meitou 0.29 binds O to its multiplayer Players window, and a mod's default key a game action holds is left
         // out at start, so O left the toggle with no key. A player's own saved key for it still wins.
-        c.AddKeyAction("manual-toggle", "Manual combat on/off", OnToggle, Key.N);
+        c.AddKeyAction("manual-toggle", "Manual combat on/off", OnToggle, Key.Backslash);
     }
 
     public static List<string> Patch(Harmony h)

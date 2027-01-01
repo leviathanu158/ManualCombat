@@ -98,6 +98,11 @@ static class TurnRules
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void ClearNow(ref CombatSlot s) => s.AskTick = 0;
 
+    /// <summary>Ticks until the fighter may ask for its turn again (the test report's); 0 on an older Meitou.</summary>
+    public static int AskIn(in CombatSlot s, int now) => On ? AskLeft(in s, now) : 0;
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static int AskLeft(in CombatSlot s, int now) => s.AskTick - now;
+
     /// <summary>The hand-fought character never walks in to swing by itself (that would also keep it from blocking): the mod's own step-in does.</summary>
     public static void NoApproach(ref CombatSlot s)
     {

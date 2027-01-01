@@ -247,6 +247,7 @@ public static class CombatPatches
             lines.Add("patched CombatSystem.HasInitiative");
             lines.Add(TurnRules.Patch(h));
             lines.Add(Clips.Patch(h));
+            lines.Add(Focus.Patch(h));
             h.Patch(s_velocity, prefix: Hook(nameof(VelocityPrefix)), postfix: Hook(nameof(VelocityPostfix)));
             lines.Add("patched CombatSteering.Velocity (W A S D footwork)");
             h.Patch(s_steer, postfix: Hook(nameof(SteerPostfix)));
@@ -587,6 +588,8 @@ public static class CombatPatches
 
     /// <summary>The fight states of the last finished tick.</summary>
     public static CombatSlot[] ReadSlots(CombatSystem combat) => s_read(combat);
+    /// <summary>The kind of weapon Meitou draws for <paramref name="fighter"/> in a melee (none for fists).</summary>
+    public static Meitou.Data.Gameplay.WeaponKinds MeleeDrawn(Fighter fighter) => s_meleeDrawnFn(fighter);
 
     /// <summary>Technique <paramref name="index"/> of the combat system, or null.</summary>
     public static CombatTechnique? Technique(CombatSystem combat, int index)

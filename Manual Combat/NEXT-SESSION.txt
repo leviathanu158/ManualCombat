@@ -2,7 +2,10 @@ MANUAL COMBAT - NOTES FOR THE NEXT SESSION (written 2026-11-22, end of a long se
 Read CLAUDE.md first (it is loaded automatically). This file adds where things stand and how to work.
 
 STATE
-- Installed: 0.9.47 (Kenshi\mods\ManualCombat; committed and pushed 2026-12-29, d466f44), for Meitou 0.59.2 (commit cf63cf3; C:\KenshiRef\MeitouClient checked out at it).
+- Installed: 0.9.49 = 0.9.48 plus the on/off key moved from N to \ (his choice) (Kenshi\mods\ManualCombat; committed and pushed 2026-12-31), for Meitou 0.61.0 (960605b; KenshiRef checked out at it; build.ps1
+  $wantVersion "0.61.0"). Fists-instead-of-weapon fix, on-screen reasons, 0.61 support: see CLAUDE.md 0.9.48. The Workshop has 0.9.47 (its swings
+  and target switching break on 0.61.0, by reading; not run there).
+- Before that: Installed: 0.9.47 (Kenshi\mods\ManualCombat; committed and pushed 2026-12-29, d466f44), for Meitou 0.59.2 (commit cf63cf3; C:\KenshiRef\MeitouClient checked out at it).
   build.ps1 $wantVersion = "0.59.2". 0.9.46 (the 0.56 fix) is committed and pushed (2026-12-28). 0.9.44 (N / Shift+X keys) and 0.9.45 (0.49 fix) are committed and pushed (2026-12-25). The
   Workshop has 0.9.46 (off on 0.59.2+; fine on 0.54 to 0.59.1; needs 0.9.47). Test with tools\test\fight.py (see CLAUDE.md Testing); the .ps1 agent scripts no longer work on 0.4x. 0.9.33 = the 0.24.3 fix, 0.9.34 = nearest attack, 0.9.35 = On at start (CLAUDE.md).
 - Last commit: see git log. Commit when he asks (git: "C:\Program Files\Git\cmd\git.exe",
@@ -32,7 +35,7 @@ FINDINGS 2026-11-24
   0.22.1 (would need every reflected name checked against tag v0.22.1; CLAUDE.md rule says gameVersion ">=0.22.2", his decision).
 
 OPEN / LATER
-- NEXT MEITOU RELEASE (after 0.59.2) will likely break target switching: see COMING in CLAUDE.md's 0.9.47 section.
+- No player has confirmed the cause of the fists report yet: ask for the on-screen message or log.txt (0.9.48 logs "attacking with fists: ...").
 - MAC (2026-12-28, players report "doesn't work on mac"; investigated from the source only, no Mac to test, NOTHING CHANGED; no log from a player yet):
   * Apple silicon draws with Metal = MetalGameLoop (absent from the Windows build), never GameLoop. Hud.cs patches GameLoop.DrawInterface / Outline
     (still logged as "patched"), so: no arrows, reticle, reload bar, hint or target outline there. Input, Steer, MouseDown/Up, FollowCamera and

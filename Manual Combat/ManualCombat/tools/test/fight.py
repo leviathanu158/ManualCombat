@@ -54,9 +54,9 @@ def modlog():
     return [l for l in t.split('\n') if 'manualcombat' in l.lower()]
 
 def start(mode='--headless'):
-    for n in ('mc.cmd', 'mc.out'):
+    for n in ('mc.cmd', 'mc.out', 'wasd.cmd', 'wasd.out'):
         if os.path.exists(f'{D}/{n}'): os.remove(f'{D}/{n}')
-    v = newest(); env = dict(os.environ, KENSHI_PATH=r'C:\Steam Games\steamapps\common\Kenshi', MANUALCOMBAT_TEST_DIR=D.replace('/', '\\'))
+    v = newest(); env = dict(os.environ, KENSHI_PATH=r'C:\Steam Games\steamapps\common\Kenshi', MANUALCOMBAT_TEST_DIR=D.replace('/', '\\'), PZA_WASD_TEST_DIR=D.replace('/', '\\'))
     p = subprocess.Popen([v + '/MeitouClient.exe', mode, '--load', r'C:\Kenshi_Meitou\save\mctest', '--control-port', str(PORT)],
                          cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x01000008 if os.name == 'nt' else 0)
     open(D + '/game.pid', 'w').write(str(p.pid)); print('pid', p.pid, v); t = time.time()
@@ -180,7 +180,7 @@ def s_combo():
     print('combo:', lines_since(n, 'combo|refused'))
 def s_slip():
     """fists: the weapon is put away for the test (never saved)"""
-    c('stance ranged off'); worn = lambda: [i['name'] for i in c('observe')['data']['squad'][0]['inventory']['items'] if i['slot'] in ('hip', 'back')]
+    c('kill --radius 150'); c('stance ranged off'); worn = lambda: [i['name'] for i in c('observe')['data']['squad'][0]['inventory']['items'] if i['slot'] in ('hip', 'back')]
     c('strip-inventory'); step(3)   # the test world is never saved
     print('weapons worn:', worn())
     foe(1); n = len(modlog())
@@ -192,7 +192,9 @@ def s_slip():
         mc('attack ' + {'left': 'right', 'right': 'left'}[s]); step(35)
     print('slip:', lines_since(n, '[Ss]lip'), 'swings:', lines_since(n, 'swing started|refused|ran out')[:4])
 def s_crossbow():
-    print(json.dumps(c('give 95724-Dialogue.mod 1 80 --equip'))[:160], json.dumps(c('give 96014-rebirth.mod 10'))[:120])
+    c('kill --radius 150'); c('strip-inventory'); step(3)   # the crossbow needs the back free
+    print(json.dumps(c('give 95724-Dialogue.mod 1 80 --equip'))[:160], json.dumps(c('give 96014-rebirth.mod 10'))[:120]); c('give Katana 1 80 --equip')
+    print('  worn:', [(i['name'], i['slot']) for i in c('observe')['data']['squad'][0]['inventory']['items'] if i['slot'] in ('hip', 'back')])
     foe(1); n = len(modlog()); step(10)
     if 'crossbow yes' not in rep(): mc('swap'); step(15)
     print('crossbow out:', f(rep(), r'crossbow (\w+[^)]*)'), '|', f(rep(), r'reload ([^,]+)'))
@@ -223,7 +225,69 @@ def s_animal():
         print(f'animal: {s} blow said to land in {l}, hit after {t} ticks')
         step(8)
     print(lines_since(n, 'animal swing')[:4])
-SCENARIOS = {'letgo': s_letgo, 'animal': s_animal, 'idle': s_idle, 'attack': s_attack, 'block': lambda: s_blow('block', 5), 'chamber': lambda: s_blow('chamber', 4), 'into': lambda: s_blow('into', 8, 2),
+def hand(r=None): return f(r or rep(), r"in hand (.*? (?:drawn \([^)]*\)|away))", '?')
+def pza(line):
+    """one line to the test hook of PZA's mod"""
+    n = text(D + '/wasd.out').count('\n'); put(D + '/wasd.cmd', line + '\n'); end = time.time() + 5
+    while time.time() < end:
+        t = text(D + '/wasd.out')
+        if t.count('\n') > n: return t.split('\n')[n][:200]
+        time.sleep(.003)
+    return "no answer from PZA's mod"
+def try_swing(what, n=40):
+    calm(); m = len(modlog()); mc('attack overhead'); how = ''
+    for t in range(n):
+        step(); r = rep()
+        if me(r) == 'swinging': how = f(r, r"technique ('[^']*'|none)"); break
+    print(f'  {what}:', f'swings {how}' if how else f'NO SWING ({me(r)}, enemies {enemies(r)[:80]}, {lines_since(m, "attack")[-2:]})', '|', hand(), '|', f(rep(), r"message ('[^;]*')")); step(25)
+def s_drawn():
+    """the weapon must be out in a fight without waiting for the player's attack: put on in the fight, up again after a knockdown"""
+    c('stance ranged off'); foe(1); print('  fight begun:', hand())
+    c('strip-inventory'); step(5); print('  stripped:', hand()); c('give Katana 1 80 --equip'); step(3); print('  put on in the fight, 3 ticks later:', hand())
+    s, l, _ = wait_blow(5, limit=60)
+    if s: mc('aim ' + s, 'block on ' + s); step(3); print('  blocking:', me(rep()), hand()); mc('block off'); step(15)
+    try_swing('attack'); c('heal'); c('ko 2 --id ' + LEAD); step(5); print('  knocked out:', me(rep()), hand()); c('wake --id ' + LEAD); c('heal')
+    for t in range(60):
+        step(5); r = rep()
+        if me(r) == 'free' and 'target none' not in r: break
+    print('  up again:', me(rep()), hand())
+def s_fists():
+    """why no weapon or no attack: PZA's weapon pick, the BLOCK order, only a crossbow. The message must say so"""
+    c('stance ranged off'); c('strip-inventory'); step(3); c('give Katana 1 80 --equip'); foe(1)
+    print('  PZA:', pza('weapon fists')); step(3); try_swing("PZA's pick on Fists"); pza('weapon auto'); step(3); try_swing('back on Auto')
+    c('kill --radius 60'); step(5); foe(1); c('stance block on'); step(3); try_swing('BLOCK order on'); c('stance block off'); step(3); try_swing('BLOCK order off')
+    c('kill --radius 60'); c('strip-inventory'); step(3); c('give 95724-Dialogue.mod 1 80 --equip'); foe(1); try_swing('only a crossbow')
+    c('strip-inventory'); step(3); c('give Katana 1 80 --equip'); c('stance ranged on')
+def s_click():
+    """the real mouse path: a click at the screen's centre in a fight must swing"""
+    foe(1); calm(); n = len(modlog()); print('  ', rep()[:170])
+    for b in ('left', 'right'):
+        r = c(f'press 960 540 --button {b}'); step(4); x = rep(); print(f'  {b} down:', json.dumps(r)[:140], '|', me(x), f(x, r'(block held \w+)'), f(x, r'(attack held \w+)'), f(x, r"technique ('[^']*'|none)"))
+        c(f'release 960 540 --button {b}'); step(30)
+def s_lock():
+    """a target locked by the mod (switched): it stays through the other's blows and blocks, and when it goes down the fight goes on with the other"""
+    c('kill --radius 60'); step(10); ids = foe(2); T = r'target (\w+[^,]*#\d+)'
+    for k in range(4):
+        a = f(rep(), T); mc('target'); step(2); b = f(rep(), T); print(f'  switch {k}: {a} -> {b}, locked', f(rep(), r'locked (\w+)'))
+    seen = {}; mc('block on left')
+    for t in range(150):
+        step(); x = f(rep(), T); seen[x] = seen.get(x, 0) + 1
+        if t % 40 == 0: c('heal')
+    mc('block off'); print('  5 s blocking, ticks on each target:', seen)
+    slot = f(rep(), r'target [^,]*#(\d+)'); who = next((i for i in ids if i.startswith(f'c:{slot}.')), None); print('  down goes the locked one:', who, json.dumps(c(f'kill --id {who}'))[:90])
+    for t in range(60):
+        step()
+        if t in (0, 2, 10, 59): print('   tick', t, f(rep(), T), 'in fight', f(rep(), r'in fight (\w+)'), 'locked', f(rep(), r'locked (\w+)'))
+def s_swings():
+    """a swing must end by itself: how long the character stays in it, and the wait before the next one"""
+    for d in ('left', 'overhead', 'thrust'):
+        foe(1); calm(); mc('attack ' + d); a = b = None
+        for t in range(150):
+            step(); m = me(rep())
+            if a is None and m == 'swinging': a = t
+            if a is not None and m != 'swinging': b = t; break
+        r = rep(); print(f'  {d}: swinging from tick {a} to {b} |', f(r, r'(timers: [^,]*)'))
+SCENARIOS = {'lock': s_lock, 'swings': s_swings, 'drawn': s_drawn, 'fists': s_fists, 'click': s_click, 'letgo': s_letgo, 'animal': s_animal, 'idle': s_idle, 'attack': s_attack, 'block': lambda: s_blow('block', 5), 'chamber': lambda: s_blow('chamber', 4), 'into': lambda: s_blow('into', 8, 2),
              'away': lambda: s_blow('away', 8, 3), 'held': s_held, 'walk': s_walk, 'whiff': s_whiff, 'hold': s_hold, 'combo': s_combo, 'slip': s_slip, 'crossbow': s_crossbow, 'picture': s_picture}
 LEAD = 'c:0.0'
 if __name__ == '__main__':

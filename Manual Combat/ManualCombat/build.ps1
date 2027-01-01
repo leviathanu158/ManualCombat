@@ -7,7 +7,7 @@ param(
 )
 $ErrorActionPreference = "Stop"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
-$wantVersion = "0.59.2"
+$wantVersion = "0.61.0"
 
 function Say($text, $color = "Gray") { Write-Host $text -ForegroundColor $color }
 

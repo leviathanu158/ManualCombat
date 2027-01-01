@@ -45,7 +45,7 @@ public sealed class ManualCombatMod : IMod
         c.Log(Zoom.Patch(c.Harmony));
         c.Log(UpperBody.Patch(c.Harmony));
         c.Log("ready: in a fight your selected character attacks with left click and blocks with right click, aimed by flicking the mouse; "
-            + "mouse 4 dodges, mouse 5 switches target, W A S D step, U leaves the fight, N turns manual combat off/on");
+            + "mouse 4 dodges, mouse 5 switches target, W A S D step, U leaves the fight, \\ turns manual combat off/on");
     }
 
     static readonly System.Collections.Concurrent.ConcurrentQueue<string> s_notices = new();
@@ -53,8 +53,12 @@ public sealed class ManualCombatMod : IMod
     /// <summary>Queues a line for the game's message panel (any thread); shown on the interface's thread by <see cref="InputWatch"/>.</summary>
     public static void Notify(string text)
     {
+        LastMessage = text;
         if (Settings.Messages && s_notices.Count < 8) s_notices.Enqueue(text);
     }
+
+    /// <summary>The last message sent (the test report's; never read by the simulation).</summary>
+    public static string LastMessage { get; private set; } = "";
 
     /// <summary>The next queued message, or null.</summary>
     public static string? NextNotice() => s_notices.TryDequeue(out var text) ? text : null;

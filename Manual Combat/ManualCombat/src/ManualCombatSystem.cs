@@ -32,6 +32,10 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
     public int AttackSeq { get; private set; } = -1;
     public long AttackUntil { get; private set; } = -1;
     bool _attackNew, _attackReported;
+    /// <summary>Told in this fight why the character uses its fists (Arms.WhyFists).</summary>
+    bool _fistsTold;
+    /// <summary>The target the mod locked last (Retarget).</summary>
+    int _lockSlot = -1, _lockGeneration;
     Vector2 _attackLook;
     bool _fireNew;
     long _retargetTick = long.MinValue;
@@ -701,12 +705,27 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
         }
 
         bool fighting = s.TargetSlot >= 0;
+        Focus.Keep(world, CombatPatches.ReadSlots(Combat), ref s, s.TaskSlot == _lockSlot && s.TaskGeneration == _lockGeneration);
         _fightNow = fighting && !leaving;
         FightHold.Publish(world.Commands, Slot, Generation, fighting && !leaving, leaving, tick, Dt(world));
         Hud.Publish(fighting && !leaving, IncomingSide(world, now, fighting),
             fighting ? new CharacterId(s.TargetSlot, s.TargetGeneration) : CharacterId.None, s.Ranged, ShotSpread,
             s.Loaded, world.Characters.Cold(Slot)?.Fighter?.Crossbow?.NumShots ?? 0, _steadyLevel,
             s.Loaded > 0 ? 1 : s.ReloadTime > 0 && s.ReloadLeft > 0 ? 1 - s.ReloadLeft / s.ReloadTime : 0, _reloadRunning, _incomingSides);
+
+        // The weapon in hand (Arms): out as soon as the game would have it out, not only at the player's first attack.
+        if (!fighting) _fistsTold = false;
+        else if (!leaving && world.Characters.Cold(Slot) is { } armed)
+        {
+            if (Arms.Draw(armed, in s, now)) Detail("weapon drawn");
+            if (_attackNew && Arms.BlockOrder(armed)) ManualCombatMod.Notify("Can't attack: Kenshi's BLOCK order is on");
+            else if (_attackNew && !_fistsTold && Arms.WhyFists(armed, in s) is { } why)
+            {
+                _fistsTold = true;
+                ManualCombatMod.Log($"attacking with fists: {why}");
+                ManualCombatMod.Notify(why);
+            }
+        }
 
         // The target button: the enemy nearest the camera's aim.
         if (_targetLook is { } look)
@@ -990,7 +1009,7 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
                 // swing waits near its blow, so every swing an enemy started was given up at once (it is no blow on its way any more).
                 if (e.AttackTech >= 0 && e.NextBlow > 0)
                 {
-                    if (over) e.DefendReadyTick = Math.Max(e.DefendReadyTick, now + 2);
+                    if (over && !Clips.TimerIgnored) e.DefendReadyTick = Math.Max(e.DefendReadyTick, now + 2);
                     continue;
                 }
                 if (over) TurnRules.ClearWait(ref e);   // told to defend by the held swing: it may ask for its turn again
@@ -1189,7 +1208,17 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
 
         // The player's own swing is never given up by itself to defend (Kenshi's abort when a blow at it is past half): only a feint gives it
         // up, and a chamber needs it to go on.
-        if (s.AttackTech >= 0) s.DefendReadyTick = Math.Max(s.DefendReadyTick, now + 2);
+        if (s.AttackTech >= 0)
+        {
+            s.DefendReadyTick = Math.Max(s.DefendReadyTick, now + 2);
+            // Since Meitou 0.61 a swing that has run out waits for that timer, so it would never end: it ends here, as it did before (with the
+            // timer running it goes straight to deciding, no pause).
+            if (Focus.SwingWaits && now >= s.AttackEnd && (s.NextBlow <= 0 || now > s.AttackEnd))
+            {
+                s.AttackTech = -1;
+                s.NextBlow = 0;
+            }
+        }
 
         // The crossbow chosen with the swap key: Kenshi's ranged mode on for it.
         if (WeaponMode == 2 && world.Characters.Cold(Slot) is { } shooter) shooter.Orders |= Meitou.Simulation.Player.CharacterOrders.Ranged;
@@ -1620,6 +1649,11 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
             + $"attack held {(AttackHeld ? "yes" : "no")}{(_readied ? " (readied)" : "")}{(UpperSwing ? " (upper body, walking)" : "")}, "
             + $"swing {(s.AttackTech >= 0 && s.AttackTicks > 0 ? $"{(now - s.AttackStart) / Clips.Attack(in s):0.00} of its clip, blow {s.NextBlow}" : "none")}, "
             + $"yaw {world.Characters.Previous[Slot].Yaw:0.00}; "
+            + $"in hand {(cold?.Fighter is not { } arms ? "?" : arms.Weapon is { } held ? $"'{held.Data.Name}'" : "fists")} "
+            + $"{(cold?.DrawnWeapon is { } out_ && out_ != Meitou.Data.Gameplay.WeaponKinds.None ? $"drawn ({out_})" : "away")}, "
+            + $"technique {(s.AttackTech >= 0 ? $"'{CombatPatches.Technique(Combat, s.AttackTech)?.Name}'" : "none")}, message '{ManualCombatMod.LastMessage}', "
+            + $"timers: pause {s.PauseUntil - now} ready {s.ReadyTick - now} ask {TurnRules.AskIn(in s, (int)now)} engaged {s.Engaged}, "
+            + $"locked {(s.Picked ? "yes" : "no")}; "
             + $"{EnemiesReport(world, read, now)}; "
             + $"parries {Parries}, clashes {_clashes}, chambers {_chambers}";
     }
@@ -1808,6 +1842,8 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
         s.Engaged = false;
         s.LastTech = -1;
         s.Picked = true;   // a lock: the game's chooser does not turn it on someone else
+        Focus.Lock(ref s, pick, s.TargetGeneration);
+        (_lockSlot, _lockGeneration) = (pick, s.TargetGeneration);
         world.Characters.Next[Slot].TaskTime = 0;
         string name = world.Characters.Cold(pick)?.Name ?? "?";
         Detail($"target {why}: {name}");
@@ -1987,7 +2023,9 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
         ReloadHeld = _reloadRunning = false;
         NextSwingRate = 1;
         WeaponMode = 0;
-        _emptyTold = _rangeTold = _lastSwingHit = _steadyHeld = HasShotRay = false;
+        _lockSlot = -1;
+        _lockGeneration = 0;
+        _fistsTold = _emptyTold = _rangeTold = _lastSwingHit = _steadyHeld = HasShotRay = false;
         _steadyLevel = ShotSpread = 0;
         _leaveUntil = long.MinValue;
         _targetLook = null;
@@ -2100,6 +2138,9 @@ public sealed class ManualCombatSystem(CombatSystem combat) : ITickSystem, IStat
         hasher.Add(BlockPressTick);
         hasher.Add(BlockPressPaused);
         hasher.Add(_attackPaused);
+        hasher.Add(_fistsTold);
+        hasher.Add(_lockSlot);
+        hasher.Add(_lockGeneration);
         hasher.Add(BlockDownTick);
         hasher.Add(DodgeTick);
         hasher.Add(DodgeTicks);

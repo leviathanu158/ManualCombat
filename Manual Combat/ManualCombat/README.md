@@ -1,4 +1,4 @@
-# Manual Combat for Meitou (v0.9.47)
+# Manual Combat for Meitou (v0.9.49)
 
 Fight with your own hands, Mount & Blade style. Built for Meitou **0.22.2-nightly.20261121**. **Needs PZA's WASD & Controller Support**: manual combat is only on while its WASD movement is on (with WASD off, or without PZA's mod, your characters fight the normal Kenshi way).
 
@@ -25,7 +25,7 @@ Manual combat follows your **first selected character** (the one PZA's mod steer
 | *(unbound)* | **Reload crossbow**, hold (in a fight, holding left click on an empty crossbow reloads too). |
 | **Alt + right click** | **Use things in a fight**: does what a plain right click does out of a fight (open, loot, talk, trade, give orders at the crosshair). Your character still gets hit while it does them. Alt + left click is the game's own too. |
 | **U** | **Leave the fight**: your character drops the fight and you get normal clicks back, so you can run. |
-| **N** | Manual combat off/on (O before v0.9.45: Meitou 0.29 uses O for its Players window). |
+| **\\** (backslash) | Manual combat off/on (N before v0.9.49: that is also the first-person key of PZA's WASD mod). |
 
 Left and right click are the game's own *Select* and *Command* buttons, so they follow whatever those are bound to. Everything else is under **Settings > Controls**, where you can also bind attack and block to extra keys.
 

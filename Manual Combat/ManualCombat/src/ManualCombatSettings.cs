@@ -10,7 +10,7 @@ public sealed class ManualCombatSettings
     public const string AimMouse = "Mouse flick", AimKeys = "Movement keys";
 
     [Setting("On at start",
-        Hint = "On: manual combat is on when the game starts (N still turns it off and on while you play). Off: it starts off until you press N. "
+        Hint = "On: manual combat is on when the game starts (\\ still turns it off and on while you play). Off: it starts off until you press \\. "
             + "Kept between games, like WASD's own On at start.")]
     public bool OnAtStart { get; set; } = true;
 

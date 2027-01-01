@@ -7,7 +7,7 @@ Full background is in `ManualCombat-handover.txt` (the original claude.ai handov
 ## Project
 - Mount & Blade style melee for **MeitouClient**, the open-source C#/.NET reimplementation of Kenshi (github.com/VlcekM/MeitouClient). It adds directional attacks aimed by mouse flick, hold-to-block, parries, feints, combos, clashing, chambering, hyper armor and manual crossbows.
 - Works together with PZA's "WASD & Controller Support" mod (github.com/PZA-Mods/PZAMeitouWASDController). Manual combat is active only while PZA's WASD is on.
-- License: GPLv3. Current version: **0.9.47**.
+- License: GPLv3. Current version: **0.9.49**.
 - Source: `Manual Combat\ManualCombat\` (src\*.cs, ManualCombat.csproj, meitou.json, build.bat/build.ps1, README.md).
 - Meitou reference source (read-only, outside this repo): `C:\KenshiRef\MeitouClient` (git checkout at the commit of the installed Meitou build).
 
@@ -18,7 +18,7 @@ Full background is in `ManualCombat-handover.txt` (the original claude.ai handov
 - Editing this project folder is fine. **Don't write into his Meitou install folders (C:\Kenshi_Meitou\...) unless he asks.** build.bat installing into Kenshi\mods\ManualCombat is expected.
 
 ## Standing rules
-- Everything the mod changes applies **only to the hand-fought character** (first selected) and **only while manual combat (O) and PZA's WASD are both on**. With either off, plain Kenshi/Meitou behaviour takes over for everyone. Every new feature must check `ManualCombatSystem.Controls` (the bound character), which is released when either goes off.
+- Everything the mod changes applies **only to the hand-fought character** (first selected) and **only while manual combat (\\ key) and PZA's WASD are both on**. With either off, plain Kenshi/Meitou behaviour takes over for everyone. Every new feature must check `ManualCombatSystem.Controls` (the bound character), which is released when either goes off.
 - `meitou.json` gameVersion must be `">=0.22.2"` with **no upper cap** (never `"<0.23.0"`).
 - Use only current Meitou information (no more than a week old). **Always read the Meitou source that matches his installed version** before using or reflecting into any Meitou API.
 - **Version bump on every build** he gets: meitou.json `"version"`, ManualCombat.csproj `<Version>`, and the README `(vX.Y.Z)`.
@@ -33,9 +33,9 @@ Full background is in `ManualCombat-handover.txt` (the original claude.ai handov
 - All world changes go through SimCommands, and ALL mod state is hashed (IStateHashed), for determinism and future multiplayer.
 
 ## His PC
-- Meitou install: `C:\Kenshi_Meitou`. Current version: `versions\0.59.2\` (commit cf63cf3f47c19ec39e05084fe582a2054b59a82e, since 2026-12-29; mod-check PASS with 0.9.47; before: 0.56.0 626096c with 0.9.46, 0.49.1 e38ef65 with 0.9.45, 0.46.2 installed but never started, 0.43.2 abe0941 (0.9.44 loaded there, 2026-12-21 to 23), 0.29.0 541e0e6 with 0.9.44, 0.28.0 ce08d16; before: 0.27.1-nightly 6187b29; also installed 0.26.2, 0.26.3-nightly.20261205.2/.20261206 (5e45899, PASS with 0.9.41); before: 0.25.1-nightly ed549bc; 0.24.5 477e9c4 also installed; before: 0.24.3 d79fe27, 0.23.0 50673ec). Saves are now in `C:\Kenshi_Meitou\save` (launcher DataInInstallFolder; run mod-check from C:\Kenshi_Meitou). He made a new mctest there on 2026-12-02 (contents not checked yet; the old one is gone). The build's commit is stamped in MeitouClient.dll ("<version>+<sha>"); C:\KenshiRef\MeitouClient is checked out at it. He runs the Vulkan renderer.
+- Meitou install: `C:\Kenshi_Meitou`. Current version: `versions\0.61.0\` (commit 960605b013d0eb23a34f702bcb08d5429fe79cd6, since 2026-12-31; mod-check PASS with 0.9.48; before: 0.59.2 cf63cf3 with 0.9.47, 0.56.0 626096c with 0.9.46, 0.49.1 e38ef65 with 0.9.45, 0.46.2 installed but never started, 0.43.2 abe0941 (0.9.44 loaded there, 2026-12-21 to 23), 0.29.0 541e0e6 with 0.9.44, 0.28.0 ce08d16; before: 0.27.1-nightly 6187b29; also installed 0.26.2, 0.26.3-nightly.20261205.2/.20261206 (5e45899, PASS with 0.9.41); before: 0.25.1-nightly ed549bc; 0.24.5 477e9c4 also installed; before: 0.24.3 d79fe27, 0.23.0 50673ec). Saves are now in `C:\Kenshi_Meitou\save` (launcher DataInInstallFolder; run mod-check from C:\Kenshi_Meitou). He made a new mctest there on 2026-12-02 (contents not checked yet; the old one is gone). The build's commit is stamped in MeitouClient.dll ("<version>+<sha>"); C:\KenshiRef\MeitouClient is checked out at it. He runs the Vulkan renderer.
 - .NET SDK 11.0.100 (10.0.100 also installed).
-- Game log: `C:\Kenshi_Meitou\versions\0.59.2\log.txt` (next to the game exe; follows the version). Mod lines start with `mod       manualcombat:`, and a session starts at the last `manualcombat: ready`.
+- Game log: `C:\Kenshi_Meitou\versions\0.61.0\log.txt` (next to the game exe; follows the version). Mod lines start with `mod       manualcombat:`, and a session starts at the last `manualcombat: ready`.
 - Kenshi: `C:\Steam Games\steamapps\common\Kenshi`. The mod installs to `Kenshi\mods\ManualCombat`.
 - Workshop mods: `C:\Steam Games\steamapps\workshop\content\233860`. He runs a large mod list that includes the animation mods Great Anims Mod (2725549481), GROUNDED2 (3289699139) and More Combat Animation (1691422256). With his full list, every weapon swings from all four directions.
 - Launcher config: `%LOCALAPPDATA%\Meitou\launcher.json` (InstallFolder, KenshiPath). Saves: `C:\Kenshi_Meitou\save\` since 2026-12-02 (DataInInstallFolder; was %LOCALAPPDATA%\Meitou\save). The test save is `mctest`.
@@ -70,7 +70,7 @@ Kenshi facts:
 ## Current behaviour (0.9.0)
 - **Controls**:
   - LMB attack, RMB hold block, flick aim (gold arrow).
-  - M4 dodge, M5 switch target, U leave fight, N toggles manual combat (O before 0.9.44), Shift+X swaps crossbow/melee (X before 0.9.44).
+  - M4 dodge, M5 switch target, U leave fight, \\ (backslash) toggles manual combat (N before 0.9.49, O before 0.9.44), Shift+X swaps crossbow/melee (X before 0.9.44).
   - WASD footwork. Alt+RMB is the game's plain right click.
 - **Parry**: block within 0.3 s of the hit. The attacker staggers, and the riposte is x1.35 speed within 1.5 s.
 - **Feints**: cancel only in the first 50% of the wind-up, then a 0.2 s recovery lock and 0.3 s lockout.
@@ -349,9 +349,33 @@ PZA plans an API in his WASD mod and will patch Manual Combat to use it. It will
 - A block turns to its attacker before the side is worked out (ChooseDefence's faceYaw, Next[d].Yaw in ApplyBlow): BlowSide / ApplyBlowPrefix follow it.
 - Tested in a real start: every fight.py scenario (new: `letgo`, `animal`; run slip LAST, it strips the weapon), no exceptions. mod-check PASS on 0.59.2,
   0.56.0 and 0.49.1.
-- **COMING (Meitou master 6e2c8b297, after 0.59.2)**: a Picked fight returns to TaskSlot at each pick and ENDS when TaskSlot is no valid target. The mod's
-  Retarget sets Picked but not TaskSlot, so target switching (Mouse 5, crosshair) will likely break in the next release: set TaskSlot / TaskGeneration
-  there too, only on that version (on 0.59.2 it would end the fight when that target goes down).
+- The Picked / TaskSlot change expected here came in 0.60: handled in 0.9.48 (Focus.cs).
+
+## 0.9.48 (2026-12-31, Meitou 0.61.0; Workshop reports: "I have my weapon on my character but they are only using fists", "I can only block")
+- **What was ruled out**: the swing choice. With a melee weapon in hand the mod never picks a punch (169k picks offline, 3 mod lists).
+- **Causes found** (new file Arms.cs):
+  - Ours: Meitou draws at a fight's start and in StartAttack; the mod only lets StartAttack run for a press, so a weapon put on in the fight stayed
+    away (bare-hand stance, blocks too) until the first attack. Arms.Draw now draws it each tick of a melee fight.
+  - PZA's WASD mod has a weapon pick (AUTO / HIP WEAPON / FISTS: right-click your character, the controller's Orders dial, his Control tab);
+    FISTS = fists with a weapon worn. Not saved: a loaded game is on AUTO. The best fit for the reports; no player has confirmed it.
+  - Kenshi's BLOCK order: the character starts no attack at all, only blocks. Only a crossbow and no melee weapon: fists in melee.
+  - These (and a lost arm) are now said on screen at the first attack (Arms.WhyFists once a fight, BlockOrder at each press).
+- **N clash (fixed in 0.9.49)**: PZA's first-person key is N by default, as our on/off key; PZA reads keys directly, so one press does both, and his
+  mod SAVES our "off" (ManualCombatLink). Likely behind "left click never attacks". PZA ignores N with Shift held, so Shift+N would do.
+- **Meitou 0.61 support** (Focus.cs; found by reading, all of it tested in the game):
+  - SwingEnd waits for DefendReadyTick, which the mod keeps running through the player's swing: a swing would never end. The mod ends it itself at
+    AttackEnd (Focus.SwingWaits). The same push on enemies during a held attack is gone since 0.59 (Clips.TimerIgnored), it did nothing for them there.
+  - Picked fights return to TaskSlot and end with it (0.60): Retarget sets TaskSlot; the mod's own lock is given up when its target goes down, so the
+    fight goes on with the next enemy; TurnOnYielder is patched and Focus.Keep undoes the game's turns away from the lock.
+- After a knockdown the first attack waits for Kenshi's stand-up clip (about 2 s): normal.
+- fight.py: new `drawn fists click lock swings`; `click` presses the real mouse buttons; `pza("weapon fists")` drives PZA's own test hook
+  (PZA_WASD_TEST_DIR). The report shows the weapon in hand, technique, last message, timers and the lock.
+- Tested in a real start on 0.61.0: every scenario. mod-check PASS on 0.61.0, 0.59.2 and 0.56.0. The Brutality mod does not load on 0.61.0 (not ours).
+
+## 0.9.49 (2026-12-31, his choice: the on/off key is the backslash)
+- N -> **\\** (Key.Backslash). Free single keys on 0.61.0 with his whole mod list (Settings > Controls > Overview shows them green): \\ ' / Num / Num 9;
+  Z shows free but is PZA's shoulder view (his keys are not registered with Meitou, so the overview never shows them). No letters are left.
+- A player whose manual combat PZA's mod saved as OFF still starts with it off after updating: one press of \\ turns it on again.
 
 ## Open / next
 - Tested 2026-11-20/21 through the test channel: blocks, parries, combos, clash and crush-through, chamber, hyper armor, dodge, crossbow (swap, reload, shot, steadying). He liked scenario tests and fuzzing via the test channel.

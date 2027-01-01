@@ -100,7 +100,7 @@ public static partial class InputWatch
                 s_testAim = a.Length > 1 ? Direction(a[1]) : Dir.None;
                 return "ok, aim " + Dir.Name(s_testAim);
             }
-            if (!Active) return "refused: manual combat is not active (WASD off, or turned off with N)";
+            if (!Active) return "refused: manual combat is not active (WASD off, or turned off with \\)";
             if (s_controlled.IsNone) return "refused: no character under manual combat (select one)";
             var who = s_controlled;
             long tick = s_ctx.Tick;
